@@ -228,8 +228,19 @@ private fun CricketProApp(
     var selectedTab by remember { mutableIntStateOf(0) }
 
     fun updateState(next: GameState) {
+        val prev = gameState
         gameState = next
         repo.save(next)
+        val ev = next.activeMatch.lastEvent
+        if (ev != null && next.activeMatch.animationSeq != prev.activeMatch.animationSeq) {
+            repo.recordBallLogged(
+                matchRef = "S${next.seasonNumber}_${next.activeMatch.homeTeamId}_${next.activeMatch.awayTeamId}",
+                ev = ev
+            )
+        }
+        if (!prev.activeMatch.isFinished && next.activeMatch.isFinished) {
+            repo.recordMatchCompleted(next)
+        }
     }
 
     val activeClub = RealCricketDatabase.getTeamById(gameState.selectedTeamId)
@@ -390,7 +401,13 @@ private fun CricketProApp(
                     },
                     onUpdate = ::updateState
                 )
-                else -> CareerScreen(gameState, ::updateState)
+                else -> CareerScreen(
+                    state = gameState,
+                    matchHistory = remember(gameState.matchesPlayed, selectedTab) { repo.recentHistory(10) },
+                    archivedMatchesCount = remember(gameState.matchesPlayed, selectedTab) { repo.archivedMatchCount() },
+                    loggedBallsCount = remember(gameState.activeMatch.animationSeq, selectedTab) { repo.loggedBallCount() },
+                    onUpdate = ::updateState
+                )
             }
         }
     }
