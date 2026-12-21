@@ -4,12 +4,19 @@ import com.cricketmanager.data.RealCricketDatabase
 import com.cricketmanager.model.BallEvent
 import com.cricketmanager.model.BatterMatchStats
 import com.cricketmanager.model.BowlerMatchStats
+import com.cricketmanager.model.BowlingLength
+import com.cricketmanager.model.BowlingLine
+import com.cricketmanager.model.ControlMode
 import com.cricketmanager.model.DeliveryType
+import com.cricketmanager.model.DrsPendingReview
+import com.cricketmanager.model.FieldPreset
+import com.cricketmanager.model.FormState
 import com.cricketmanager.model.GameState
 import com.cricketmanager.model.HawkEyeDelivery
 import com.cricketmanager.model.InningsMode
 import com.cricketmanager.model.LeagueId
 import com.cricketmanager.model.LiveAuctionState
+import com.cricketmanager.model.MatchFormat
 import com.cricketmanager.model.MatchState
 import com.cricketmanager.model.PitchType
 import com.cricketmanager.model.Player
@@ -20,12 +27,18 @@ import com.cricketmanager.model.SeasonPlayerStat
 import com.cricketmanager.model.ShotAggression
 import com.cricketmanager.model.ShotDirection
 import com.cricketmanager.model.StandingRow
+import com.cricketmanager.model.TacticalState
 import com.cricketmanager.model.TeamClub
 import com.cricketmanager.model.TimingGrade
 import com.cricketmanager.model.WagonShot
+import com.cricketmanager.model.WeatherCondition
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.random.Random
 
 object MatchEngine {
@@ -69,7 +82,8 @@ object MatchEngine {
             fixtures = fixtures,
             seasonStats = emptyList(),
             liveAuction = LiveAuctionState(),
-            selectedOversPerMatch = 5
+            selectedOversPerMatch = 5,
+            selectedFormat = MatchFormat.T20_5
         )
         val firstFixture = fixtures.firstOrNull()
         return baseState.copy(
@@ -114,7 +128,8 @@ object MatchEngine {
         current: GameState,
         leagueId: LeagueId,
         teamId: String,
-        oversPerMatch: Int = current.selectedOversPerMatch
+        oversPerMatch: Int = current.selectedOversPerMatch,
+        matchFormat: MatchFormat = MatchFormat.fromOvers(oversPerMatch)
     ): GameState {
         val club = RealCricketDatabase.getTeamById(teamId)
         val standings = RealCricketDatabase.teamsForLeague(leagueId).map {
@@ -128,7 +143,8 @@ object MatchEngine {
             standings = standings,
             fixtures = fixtures,
             seasonStats = emptyList(),
-            selectedOversPerMatch = oversPerMatch,
+            selectedOversPerMatch = matchFormat.overs,
+            selectedFormat = matchFormat,
             liveAuction = LiveAuctionState(),
             lastChampionBanner = ""
         )
@@ -191,6 +207,25 @@ object MatchEngine {
         return if (specialists.isNotEmpty()) specialists else opponent.squad
     }
 
+    fun getImpactSubCandidates(state: GameState): List<Player> {
+        val activeNames = activeBattingOrder(state).map { it.name }.toSet()
+        return RealCricketDatabase.superstarAuctionPool
+            .filter { it.name !in activeNames }
+            .take(5)
+    }
+
+    fun batterScoutTag(player: Player): String {
+        val tags = listOf(
+            "Weak vs Spin",
+            "Strong vs Pace",
+            "Weak vs Short Ball",
+            "Death Finisher",
+            "Powerplay Enforcer",
+            "Anchor"
+        )
+        return tags[abs(player.id.hashCode()) % tags.size]
+    }
+
     fun evaluateTiming(accuracyPos: Float): TimingGrade {
         val distanceFromCenter = abs(accuracyPos - 0.5f)
         return when {
@@ -199,6 +234,29 @@ object MatchEngine {
             distanceFromCenter <= 0.36f -> TimingGrade.EARLY_LATE
             else -> TimingGrade.EDGE
         }
+    }
+
+    fun computeProjectedScore(
+        runs: Int,
+        wickets: Int,
+        ballsBowled: Int,
+        maxOvers: Int,
+        pitch: PitchType,
+        weather: WeatherCondition
+    ): Int {
+        val parRate = when (pitch) {
+            PitchType.BATTING_PARADISE -> 9.8
+            PitchType.BALANCED -> 8.6
+            PitchType.GREEN_SEAM -> 7.4
+            PitchType.DUSTY_TURN -> 7.1
+        } * (if (weather == WeatherCondition.OVERCAST) 0.92 else if (weather == WeatherCondition.HUMID_DEW) 1.05 else 1.0)
+        if (ballsBowled == 0) return (parRate * maxOvers).roundToInt()
+        val oversBowled = ballsBowled / 6.0
+        val remOvers = (maxOvers - oversBowled).coerceAtLeast(0.0)
+        val crr = runs / oversBowled
+        val wicketDrag = (1.0 - (wickets * 0.045)).coerceIn(0.45, 1.05)
+        val blendedRate = (crr * 0.62 + parRate * 0.38) * wicketDrag
+        return (runs + remOvers * blendedRate).roundToInt().coerceAtLeast(runs)
     }
 
     fun createFreshMatch(
@@ -217,8 +275,10 @@ object MatchEngine {
                 ?: RealCricketDatabase.allTeams.first { it.id != home.id }
         }
 
+        val format = state.selectedFormat
         val pitch = PitchType.entries.random()
-        val overs = state.selectedOversPerMatch
+        val weather = WeatherCondition.entries.random()
+        val overs = format.overs
         val userLineup = activeBattingOrder(state)
         val userBowlers = activeUserBowlers(state)
         val oppLineup = opponent.squad
@@ -227,17 +287,46 @@ object MatchEngine {
         val battingSquad = if (userBatsFirst) userLineup else oppLineup
         val bowlingSquad = if (userBatsFirst) oppBowlers else userBowlers
 
+        val staminaInit = (userLineup + oppLineup).associate { it.id to Random.nextInt(88, 101) }
+        val formInit = (userLineup + oppLineup).associate {
+            val roll = Random.nextDouble()
+            it.id to when {
+                roll < 0.25 -> FormState.HOT
+                roll < 0.80 -> FormState.STEADY
+                else -> FormState.COLD
+            }
+        }
+
+        val initialTactics = TacticalState(
+            fieldPreset = if (format.isRedBall) FieldPreset.SLIP_CORDON else FieldPreset.POWERPLAY_RING,
+            bowlingLine = BowlingLine.OFF_STUMP,
+            bowlingLength = BowlingLength.GOOD,
+            weather = weather,
+            pitchWear = if (pitch == PitchType.DUSTY_TURN) 22 else 8,
+            controlMode = state.activeMatch.tactics.controlMode,
+            reviewsLeftUser = 2,
+            reviewsLeftOpp = 2,
+            impactSubUsedUser = false,
+            pendingDrs = null,
+            lastDrsVerdict = "",
+            drsOverlayActive = false,
+            testDay = 1,
+            testSession = 1
+        )
+
         return MatchState(
             leagueId = state.activeLeague,
             homeTeamId = home.id,
             awayTeamId = opponent.id,
             stadiumName = "${home.homeGround}, ${home.city}",
             pitch = pitch,
+            matchFormat = format,
             maxOvers = overs,
             inningsNumber = 1,
             userBattingFirst = userBatsFirst,
             inningsMode = if (userBatsFirst) InningsMode.BATTING else InningsMode.BOWLING,
             target = 0,
+            projectedScore = computeProjectedScore(0, 0, 0, overs, pitch, weather),
             strikerIndex = 0,
             nonStrikerIndex = 1.coerceAtMost(battingSquad.lastIndex),
             nextBatterIndex = 2.coerceAtMost(battingSquad.lastIndex),
@@ -245,9 +334,30 @@ object MatchEngine {
             selectedUserBowlerId = userBowlers.firstOrNull()?.id ?: "",
             batterScorecard = battingSquad.map { BatterMatchStats(it.id, it.name) },
             bowlerScorecard = bowlingSquad.map { BowlerMatchStats(it.id, it.name) },
+            tactics = initialTactics,
+            playerStamina = staminaInit,
+            playerForm = formInit,
             fixtureId = fixtureId,
             stage = stage
         )
+    }
+
+    // ==================== TACTICAL CAPTAINCY ACTIONS ====================
+
+    fun setFieldPreset(state: GameState, preset: FieldPreset): GameState {
+        return state.copy(activeMatch = state.activeMatch.copy(tactics = state.activeMatch.tactics.copy(fieldPreset = preset)))
+    }
+
+    fun setBowlingLine(state: GameState, line: BowlingLine): GameState {
+        return state.copy(activeMatch = state.activeMatch.copy(tactics = state.activeMatch.tactics.copy(bowlingLine = line)))
+    }
+
+    fun setBowlingLength(state: GameState, length: BowlingLength): GameState {
+        return state.copy(activeMatch = state.activeMatch.copy(tactics = state.activeMatch.tactics.copy(bowlingLength = length)))
+    }
+
+    fun setControlMode(state: GameState, mode: ControlMode): GameState {
+        return state.copy(activeMatch = state.activeMatch.copy(tactics = state.activeMatch.tactics.copy(controlMode = mode)))
     }
 
     fun chooseTossDecision(state: GameState, batFirst: Boolean): GameState {
@@ -270,6 +380,55 @@ object MatchEngine {
         return state.copy(activeMatch = match.copy(selectedUserBowlerId = bowlerId))
     }
 
+    fun useImpactPlayer(state: GameState, subIn: Player): GameState {
+        val match = state.activeMatch
+        if (match.tactics.impactSubUsedUser || match.isFinished) return state
+        val curSquad = activeBattingOrder(state)
+        if (curSquad.any { it.id == subIn.id }) return state
+        val replacedSquad = if (curSquad.size >= 11) {
+            curSquad.dropLast(1) + subIn
+        } else {
+            curSquad + subIn
+        }
+        val updatedBatCard = if (match.inningsMode == InningsMode.BATTING) {
+            match.batterScorecard + BatterMatchStats(subIn.id, "${subIn.name} (IMP)")
+        } else match.batterScorecard
+
+        val updatedBowlCard = if (match.inningsMode == InningsMode.BOWLING) {
+            match.bowlerScorecard + BowlerMatchStats(subIn.id, "${subIn.name} (IMP)")
+        } else match.bowlerScorecard
+
+        return state.copy(
+            customSquadOverrides = replacedSquad,
+            activeMatch = match.copy(
+                batterScorecard = updatedBatCard,
+                bowlerScorecard = updatedBowlCard,
+                playerStamina = match.playerStamina + (subIn.id to 100),
+                playerForm = match.playerForm + (subIn.id to FormState.HOT),
+                selectedUserBowlerId = if (match.inningsMode == InningsMode.BOWLING && subIn.bowling >= 70) subIn.id else match.selectedUserBowlerId,
+                tactics = match.tactics.copy(
+                    impactSubUsedUser = true,
+                    lastDrsVerdict = "IMPACT SUB: ${subIn.name} entered the match!"
+                )
+            )
+        )
+    }
+
+    fun declareTestInnings(state: GameState): GameState {
+        val match = state.activeMatch
+        if (!match.matchFormat.isRedBall || match.inningsNumber != 1 || match.inningsMode != InningsMode.BATTING) return state
+        if (match.ballsBowled < 12) return state
+        return state.copy(
+            activeMatch = match.copy(
+                inningsBreakPending = true,
+                tactics = match.tactics.copy(
+                    userDeclaredInnings = true,
+                    lastDrsVerdict = "INNINGS DECLARED at ${match.runs}/${match.wickets}!"
+                )
+            )
+        )
+    }
+
     fun launchNextScheduledMatch(state: GameState): GameState {
         val nextFixture = state.fixtures.firstOrNull {
             !it.isCompleted && (it.homeTeamId == state.selectedTeamId || it.awayTeamId == state.selectedTeamId)
@@ -290,6 +449,108 @@ object MatchEngine {
         }
     }
 
+    // ==================== LIVE DRS REVIEW RESOLUTION ====================
+
+    fun tickDrsCountdown(state: GameState): GameState {
+        val drs = state.activeMatch.tactics.pendingDrs ?: return state
+        if (!drs.isUserReviewing) return state
+        val nextSec = drs.countdownSec - 1
+        return if (nextSec <= 0) {
+            resolveDrsReview(state, callReview = false)
+        } else {
+            state.copy(
+                activeMatch = state.activeMatch.copy(
+                    tactics = state.activeMatch.tactics.copy(pendingDrs = drs.copy(countdownSec = nextSec))
+                )
+            )
+        }
+    }
+
+    fun resolveDrsReview(state: GameState, callReview: Boolean): GameState {
+        val match = state.activeMatch
+        val drs = match.tactics.pendingDrs ?: return state
+        if (!callReview) {
+            return state.copy(
+                activeMatch = match.copy(
+                    tactics = match.tactics.copy(
+                        pendingDrs = null,
+                        drsOverlayActive = false,
+                        lastDrsVerdict = "On-field call upheld: ${if (drs.originalDecisionOut) "OUT" else "NOT OUT"}"
+                    )
+                )
+            )
+        }
+
+        val overturned = drs.originalDecisionOut != drs.finalOut
+        val nextReviews = if (!overturned && !drs.isUmpiresCall) {
+            (match.tactics.reviewsLeftUser - 1).coerceAtLeast(0)
+        } else {
+            match.tactics.reviewsLeftUser
+        }
+
+        val verdict = when {
+            overturned && !drs.finalOut -> "DRS OVERTURNED! ${drs.batterName} is NOT OUT! (Review retained)"
+            overturned && drs.finalOut -> "DRS OVERTURNED! ${drs.batterName} given OUT!"
+            drs.isUmpiresCall -> "UMPIRE'S CALL: ${if (drs.finalOut) "OUT" else "NOT OUT"} (Review retained)"
+            else -> "DRS UPHELD: ${if (drs.finalOut) "OUT" else "NOT OUT"} (Review lost)"
+        }
+
+        // If OUT was overturned to NOT OUT -> roll back wicket from scorecard & score
+        var nextRuns = match.runs
+        var nextWickets = match.wickets
+        var nextBatCard = match.batterScorecard
+        var nextBowlCard = match.bowlerScorecard
+        var nextStrikerIdx = match.strikerIndex
+        var nextBatterIdx = match.nextBatterIndex
+
+        if (drs.originalDecisionOut && !drs.finalOut) {
+            nextWickets = (match.wickets - 1).coerceAtLeast(0)
+            nextBatCard = match.batterScorecard.map {
+                if (it.playerName == drs.batterName && it.isOut) it.copy(isOut = false) else it
+            }
+            nextBowlCard = match.bowlerScorecard.map {
+                if (it.playerName == drs.bowlerName && it.wickets > 0) it.copy(wickets = it.wickets - 1) else it
+            }
+            val restoredIdx = nextBatCard.indexOfFirst { it.playerName == drs.batterName }
+            if (restoredIdx >= 0) {
+                nextStrikerIdx = restoredIdx
+                nextBatterIdx = (match.nextBatterIndex - 1).coerceAtLeast(2)
+            }
+        } else if (!drs.originalDecisionOut && drs.finalOut) {
+            nextWickets = match.wickets + 1
+            nextBatCard = match.batterScorecard.map {
+                if (it.playerName == drs.batterName) it.copy(isOut = true) else it
+            }
+            nextBowlCard = match.bowlerScorecard.map {
+                if (it.playerName == drs.bowlerName) it.copy(wickets = it.wickets + 1) else it
+            }
+            val outIdx = nextBatCard.indexOfFirst { it.playerName == drs.batterName }
+            if (outIdx == match.strikerIndex && match.nextBatterIndex <= nextBatCard.lastIndex) {
+                nextStrikerIdx = match.nextBatterIndex
+                nextBatterIdx = (match.nextBatterIndex + 1).coerceAtMost(nextBatCard.lastIndex)
+            }
+        }
+
+        return state.copy(
+            activeMatch = match.copy(
+                runs = nextRuns,
+                wickets = nextWickets,
+                strikerIndex = nextStrikerIdx,
+                nextBatterIndex = nextBatterIdx,
+                batterScorecard = nextBatCard,
+                bowlerScorecard = nextBowlCard,
+                tactics = match.tactics.copy(
+                    reviewsLeftUser = nextReviews,
+                    pendingDrs = null,
+                    drsOverlayActive = true,
+                    lastDrsVerdict = verdict
+                )
+            )
+        )
+    }
+
+    // ==================== BALL & HYBRID CAPTAIN SIM ====================
+
     fun playUserBattingBall(
         state: GameState,
         aggression: ShotAggression,
@@ -298,6 +559,7 @@ object MatchEngine {
     ): GameState {
         val match = state.activeMatch
         if (match.isFinished || match.inningsBreakPending || match.inningsMode != InningsMode.BATTING) return state
+        if (match.tactics.pendingDrs != null) return state
 
         val lineup = activeBattingOrder(state)
         val opponent = RealCricketDatabase.getTeamById(match.awayTeamId)
@@ -328,6 +590,7 @@ object MatchEngine {
     ): GameState {
         val match = state.activeMatch
         if (match.isFinished || match.inningsBreakPending || match.inningsMode != InningsMode.BOWLING) return state
+        if (match.tactics.pendingDrs != null) return state
 
         val opponent = RealCricketDatabase.getTeamById(match.awayTeamId)
         val oppLineup = opponent.squad
@@ -337,7 +600,6 @@ object MatchEngine {
             ?: userBowlers[match.currentBowlerIndex % userBowlers.size]
 
         val timing = evaluateTiming(accuracyPos)
-        // AI chooses shot aggression based on required rate or innings phase
         val aiAggression = when {
             match.inningsNumber == 2 && match.requiredRunRate > 11.0 -> ShotAggression.ATTACKING
             match.wickets >= 5 -> ShotAggression.DEFENSIVE
@@ -346,7 +608,6 @@ object MatchEngine {
         }
         val aiDirection = ShotDirection.entries.random()
 
-        // When user is bowling, PERFECT release boosts bowler wicket chance and suppresses AI boundaries!
         val invertedBatterTiming = when (timing) {
             TimingGrade.PERFECT -> TimingGrade.EDGE
             TimingGrade.GOOD -> TimingGrade.EARLY_LATE
@@ -383,69 +644,122 @@ object MatchEngine {
         displayTimingLabel: String = timingGrade.label
     ): GameState {
         val match = state.activeMatch
+        val tactics = match.tactics
         val isPace = bowler.role != PlayerRole.SPIN_BOWLER
-        val pitchBowlerBonus = if (isPace) match.pitch.paceBonus else match.pitch.spinBonus
-        val batterSkill = (striker.batting + match.pitch.battingBonus).coerceIn(25, 99)
-        val bowlerSkill = (bowler.bowling + pitchBowlerBonus).coerceIn(25, 99)
+        val wearBonusSpin = (tactics.pitchWear / 100.0) * 10.0
+        val pitchBowlerBonus = if (isPace) match.pitch.paceBonus else (match.pitch.spinBonus + wearBonusSpin.toInt())
+
+        val batStamina = match.playerStamina[striker.id] ?: 92
+        val bwlStamina = match.playerStamina[bowler.id] ?: 92
+        val batForm = match.playerForm[striker.id] ?: FormState.STEADY
+        val bwlForm = match.playerForm[bowler.id] ?: FormState.STEADY
+
+        val fatiguePenaltyBwl = if (bwlStamina < 50) -7 else if (bwlStamina < 70) -3 else 0
+        val fatiguePenaltyBat = if (batStamina < 45) -4 else 0
+
+        // Batter Weakness Scout Matchup Effect
+        val scout = batterScoutTag(striker)
+        val matchupBonus = when {
+            scout == "Weak vs Spin" && !isPace -> -6
+            scout == "Weak vs Short Ball" && (delivery == DeliveryType.BOUNCER || tactics.bowlingLength == BowlingLength.SHORT) -> -7
+            scout == "Strong vs Pace" && isPace -> +5
+            scout == "Death Finisher" && match.ballsBowled >= (match.maxOvers - 2) * 6 -> +7
+            else -> 0
+        }
+
+        val batterSkill = (striker.batting + match.pitch.battingBonus + batForm.bonus + fatiguePenaltyBat + matchupBonus).coerceIn(25, 99)
+        val bowlerSkill = (bowler.bowling + pitchBowlerBonus + bwlForm.bonus + fatiguePenaltyBwl).coerceIn(25, 99)
         val skillGap = (batterSkill - bowlerSkill) / 100.0
 
+        val fieldPreset = tactics.fieldPreset
+        val tacticalLineEdge = if (!isUserBatting) tactics.bowlingLine.edgeBoost else 1.0
+        val tacticalLengthWkt = if (!isUserBatting) tactics.bowlingLength.wicketBoost else 1.0
+        val tacticalLengthBdy = if (!isUserBatting) tactics.bowlingLength.boundaryRisk else 1.0
+
+        val dewSpinPenalty = if (tactics.weather == WeatherCondition.HUMID_DEW && !isPace && match.inningsNumber == 2) 1.18 else 1.0
+        val overcastSwingBoost = if (tactics.weather == WeatherCondition.OVERCAST && isPace) 1.16 else 1.0
+
         val wicketChance = ((0.056 - skillGap * 0.042).coerceIn(0.015, 0.16)) *
-            aggression.wicketRisk * timingGrade.wicketMultiplier * delivery.wicketBoost
+            aggression.wicketRisk * timingGrade.wicketMultiplier * delivery.wicketBoost *
+            fieldPreset.wicketBoost * tacticalLineEdge * tacticalLengthWkt * overcastSwingBoost
         val sixChance = ((0.068 + skillGap * 0.065).coerceIn(0.02, 0.24)) *
-            aggression.boundaryBoost * timingGrade.boundaryMultiplier * delivery.boundaryRisk
-        val fourChance = ((0.135 + skillGap * 0.072).coerceIn(0.05, 0.30)) *
-            aggression.boundaryBoost * timingGrade.boundaryMultiplier * delivery.boundaryRisk
+            aggression.boundaryBoost * timingGrade.boundaryMultiplier * delivery.boundaryRisk *
+            tacticalLengthBdy * dewSpinPenalty
+        val fourChance = (((0.135 + skillGap * 0.072).coerceIn(0.05, 0.30)) *
+            aggression.boundaryBoost * timingGrade.boundaryMultiplier * delivery.boundaryRisk *
+            tacticalLengthBdy * dewSpinPenalty) / fieldPreset.boundarySaveBoost
         val doubleChance = 0.14
-        val singleChance = (0.34 * aggression.dotReduction).coerceIn(0.20, 0.42)
+        val singleChance = (0.34 * aggression.dotReduction * fieldPreset.singleLimit).coerceIn(0.18, 0.44)
 
         val roll = Random.nextDouble()
         val nextBallNum = match.ballsBowled + 1
         val overLabel = "${(nextBallNum - 1) / 6}.${(nextBallNum - 1) % 6 + 1}"
 
+        val speedDrop = if (bwlStamina < 55) -5.5f else 0f
         val baseSpeed = if (isPace) 136.0f + Random.nextFloat() * 12.0f else 84.0f + Random.nextFloat() * 9.0f
-        val speedKmh = (baseSpeed + delivery.speedDelta).coerceIn(72f, 155f)
+        val speedKmh = (baseSpeed + delivery.speedDelta + speedDrop).coerceIn(70f, 155f)
 
-        val pitchX = (Random.nextFloat() * 1.4f - 0.7f).coerceIn(-0.85f, 0.85f)
-        val pitchY = (delivery.pitchLengthRatio + (Random.nextFloat() * 0.12f - 0.06f)).coerceIn(0.28f, 0.93f)
-        val swingOffset = (if (Random.nextBoolean()) 1f else -1f) * delivery.swingFactor * (0.18f + Random.nextFloat() * 0.22f)
+        val pitchX = if (!isUserBatting) {
+            (tactics.bowlingLine.xBias + (Random.nextFloat() * 0.28f - 0.14f)).coerceIn(-0.85f, 0.85f)
+        } else {
+            (Random.nextFloat() * 1.4f - 0.7f).coerceIn(-0.85f, 0.85f)
+        }
+        val baseLenY = if (!isUserBatting) tactics.bowlingLength.yRatio else delivery.pitchLengthRatio
+        val pitchY = (baseLenY + (Random.nextFloat() * 0.12f - 0.06f)).coerceIn(0.28f, 0.93f)
+        val swingBase = delivery.swingFactor + tactics.weather.swingDelta
+        val swingOffset = (if (Random.nextBoolean()) 1f else -1f) * swingBase.coerceAtLeast(0.12f) * (0.18f + Random.nextFloat() * 0.22f)
+
+        val angleDeg = (direction.angleMinDeg + Random.nextFloat() * (direction.angleMaxDeg - direction.angleMinDeg)) % 360f
+        val angleRad = (angleDeg * PI / 180.0).toFloat()
+
+        // Check visual fielder collision!
+        val projectedX = cos(angleRad) * 0.65f
+        val projectedY = sin(angleRad) * 0.65f
+        val nearestFielderDist = fieldPreset.dots.minOfOrNull { hypot(it.x - projectedX, it.y - projectedY) } ?: 1f
+        val stoppedByFielder = nearestFielderDist < 0.20f
 
         var runsAdded = 0
         var wicketFell = false
-        val angleDeg = (direction.angleMinDeg + Random.nextFloat() * (direction.angleMaxDeg - direction.angleMinDeg)) % 360f
         val distanceRatio: Float
         val commentary: String
 
         when {
             roll < wicketChance -> {
                 wicketFell = true
-                distanceRatio = 0.18f
+                distanceRatio = 0.20f
                 val dismissals = listOf(
                     "TIMBER! ${bowler.name}'s ${delivery.label} crashes into off stump!",
-                    "OUT! ${striker.name} mistimes the ${delivery.label} straight to the fielder!",
+                    "OUT! Hit straight to the fielder in ${fieldPreset.label} — sharp catch!",
                     "CAUGHT BEHIND! Feather edge off ${bowler.name} at ${String.format(Locale.US, "%.1f", speedKmh)} km/h!",
-                    "LBW! ${striker.name} trapped dead in front by ${bowler.name}'s ${delivery.label}!"
+                    "LBW! ${striker.name} trapped dead in front by ${bowler.name}!"
                 )
                 commentary = dismissals.random()
             }
             roll < wicketChance + sixChance -> {
                 runsAdded = 6
                 distanceRatio = 1.0f
-                commentary = "MASSIVE SIX! ${striker.name} launches ${bowler.name} over ${direction.label.lowercase()} — 95m!"
+                commentary = "MASSIVE SIX! ${striker.name} launches ${bowler.name} over ${direction.label.lowercase()} — clears the ${fieldPreset.shortLabel}!"
             }
             roll < wicketChance + sixChance + fourChance -> {
-                runsAdded = 4
-                distanceRatio = 0.88f
-                commentary = "CRACKING FOUR! ${striker.name} pierces the ${direction.label.lowercase()} gap off ${bowler.name}!"
+                if (stoppedByFielder && Random.nextDouble() < 0.48) {
+                    runsAdded = 1
+                    distanceRatio = 0.46f
+                    commentary = "SAVED! Diving stop by the ${fieldPreset.label} fielder cuts off a certain four — just 1!"
+                } else {
+                    runsAdded = 4
+                    distanceRatio = 0.88f
+                    commentary = "CRACKING FOUR! ${striker.name} pierces the ${fieldPreset.shortLabel} gap off ${bowler.name}!"
+                }
             }
             roll < wicketChance + sixChance + fourChance + doubleChance -> {
-                runsAdded = 2
-                distanceRatio = 0.56f
-                commentary = "Quick two runs into the ${direction.label.lowercase()} pocket by ${striker.name}."
+                runsAdded = if (stoppedByFielder) 1 else 2
+                distanceRatio = if (stoppedByFielder) 0.40f else 0.56f
+                commentary = if (stoppedByFielder) "Sharp fielding keeps it to a single." else "Good running into the deep for two."
             }
             roll < wicketChance + sixChance + fourChance + doubleChance + singleChance -> {
                 runsAdded = 1
                 distanceRatio = 0.40f
-                commentary = "Smart single rotated by ${striker.name} off ${bowler.name}'s ${delivery.label}."
+                commentary = "Smart single rotated by ${striker.name} off ${bowler.name}."
             }
             else -> {
                 distanceRatio = 0.20f
@@ -458,6 +772,52 @@ object MatchEngine {
             abs(pitchX + swingOffset) < 0.25f -> "IN LINE WITH STUMPS"
             pitchX + swingOffset < 0f -> "MOVING OUTSIDE OFF"
             else -> "DRIFTING DOWN LEG"
+        }
+
+        // Trigger DRS Review prompt on close LBW/Edge wickets (user batting) or close appeals (user bowling)!
+        var newPendingDrs: DrsPendingReview? = null
+        if (wicketFell && isUserBatting && tactics.reviewsLeftUser > 0 && Random.nextDouble() < 0.42) {
+            val overturnToNotOut = Random.nextDouble() < 0.34
+            val umpCall = !overturnToNotOut && Random.nextDouble() < 0.28
+            newPendingDrs = DrsPendingReview(
+                id = match.animationSeq + 1L,
+                batterName = striker.name,
+                bowlerName = bowler.name,
+                deliveryLabel = delivery.label,
+                isUserReviewing = true,
+                originalDecisionOut = true,
+                pitchingLabel = if (overturnToNotOut) "OUTSIDE LEG" else "IN LINE",
+                impactLabel = if (overturnToNotOut) "OUTSIDE OFF" else if (umpCall) "UMPIRE'S CALL" else "IN LINE",
+                wicketsLabel = if (overturnToNotOut) "MISSING STUMPS" else if (umpCall) "CLIPPING (U.C.)" else "HITTING STUMPS",
+                finalOut = !overturnToNotOut,
+                isUmpiresCall = umpCall,
+                countdownSec = 15,
+                pitchXNorm = pitchX,
+                pitchYNorm = pitchY,
+                swingOffsetNorm = swingOffset,
+                speedKmh = speedKmh
+            )
+        } else if (!wicketFell && !isUserBatting && tactics.reviewsLeftUser > 0 && runsAdded == 0 && abs(pitchX) < 0.28f && Random.nextDouble() < 0.14) {
+            val overturnToOut = Random.nextDouble() < 0.38
+            val umpCall = !overturnToOut && Random.nextDouble() < 0.25
+            newPendingDrs = DrsPendingReview(
+                id = match.animationSeq + 1L,
+                batterName = striker.name,
+                bowlerName = bowler.name,
+                deliveryLabel = delivery.label,
+                isUserReviewing = true,
+                originalDecisionOut = false,
+                pitchingLabel = "IN LINE",
+                impactLabel = if (overturnToOut) "IN LINE" else "UMPIRE'S CALL",
+                wicketsLabel = if (overturnToOut) "HITTING STUMPS" else if (umpCall) "CLIPPING (U.C.)" else "MISSING STUMPS",
+                finalOut = overturnToOut,
+                isUmpiresCall = umpCall,
+                countdownSec = 15,
+                pitchXNorm = pitchX,
+                pitchYNorm = pitchY,
+                swingOffsetNorm = swingOffset,
+                speedKmh = speedKmh
+            )
         }
 
         val event = BallEvent(
@@ -491,7 +851,6 @@ object MatchEngine {
             impactNote = impactNote
         )
 
-        // Update batting scorecard
         val updatedBatCard = match.batterScorecard.map { row ->
             if (row.playerId == striker.id) {
                 row.copy(
@@ -508,9 +867,7 @@ object MatchEngine {
         val overRunsTotal = match.currentOverRuns + runsAdded
         val maidenAwarded = isOverEnd && overRunsTotal == 0
 
-        // Update bowling scorecard
-        val existingBowlerFound = match.bowlerScorecard.any { it.playerId == bowler.id }
-        val baseBowlCard = if (existingBowlerFound) {
+        val baseBowlCard = if (match.bowlerScorecard.any { it.playerId == bowler.id }) {
             match.bowlerScorecard
         } else {
             match.bowlerScorecard + BowlerMatchStats(bowler.id, bowler.name)
@@ -525,6 +882,21 @@ object MatchEngine {
                 )
             } else row
         }
+
+        // Update Stamina & Pitch Wear
+        val updatedStamina = match.playerStamina.toMutableMap()
+        updatedStamina[striker.id] = ((updatedStamina[striker.id] ?: 92) - 1).coerceAtLeast(35)
+        if (isOverEnd) {
+            val drain = if (isPace) 12 else 7
+            updatedStamina[bowler.id] = ((updatedStamina[bowler.id] ?: 92) - drain).coerceAtLeast(32)
+            bowlingLineup.filter { it.id != bowler.id }.forEach { rested ->
+                updatedStamina[rested.id] = ((updatedStamina[rested.id] ?: 90) + 4).coerceAtMost(100)
+            }
+        }
+        val wearStep = if (isOverEnd) (if (match.matchFormat.isRedBall) 2 else 1) else 0
+        val nextWear = (tactics.pitchWear + wearStep).coerceAtMost(100)
+        val nextDay = if (match.matchFormat.isRedBall) (1 + (nextBallNum / 180)).coerceAtMost(5) else tactics.testDay
+        val nextSession = if (match.matchFormat.isRedBall) (1 + ((nextBallNum / 60) % 3)) else tactics.testSession
 
         var nextStriker = match.strikerIndex
         var nextNonStriker = match.nonStrikerIndex
@@ -552,13 +924,11 @@ object MatchEngine {
             nextNonStriker = tmp
             nextBowlerIdx = (match.currentBowlerIndex + 1) % bowlingLineup.size
             if (!isUserBatting) {
-                // Auto-rotate to another bowler so same bowler doesn't bowl consecutive overs
                 val nextBowler = bowlingLineup.firstOrNull { it.id != bowler.id } ?: bowlingLineup[nextBowlerIdx]
                 nextSelectedUserBowler = nextBowler.id
             }
         }
 
-        // Update season Orange / Purple Cap stats
         val homeTeam = RealCricketDatabase.getTeamById(match.homeTeamId)
         val awayTeam = RealCricketDatabase.getTeamById(match.awayTeamId)
         val battingTeamCode = if (isUserBatting) homeTeam.shortCode else awayTeam.shortCode
@@ -573,7 +943,6 @@ object MatchEngine {
             isWicket = wicketFell
         )
 
-        // Update career pro stats when hero is batting or bowling
         val heroBatRow = updatedBatCard.firstOrNull { it.playerId == state.careerPlayer.id }
         val updatedCareerPlayer = state.careerPlayer.copy(
             careerRuns = state.careerPlayer.careerRuns + if (isUserBatting && striker.id == state.careerPlayer.id) runsAdded else 0,
@@ -584,43 +953,59 @@ object MatchEngine {
             careerWickets = state.careerPlayer.careerWickets + if (!isUserBatting && bowler.id == state.careerPlayer.id && wicketFell) 1 else 0
         )
 
+        // Update live Form Arrows on milestones
+        val updatedForm = match.playerForm.toMutableMap()
+        if ((heroBatRow?.runs ?: 0) >= 30) updatedForm[state.careerPlayer.id] = FormState.HOT
+        if (wicketFell) updatedForm[bowler.id] = FormState.HOT
+
+        val projected = computeProjectedScore(updatedRuns, updatedWickets, nextBallNum, match.maxOvers, match.pitch, tactics.weather)
+        val updatedTactics = tactics.copy(
+            pitchWear = nextWear,
+            pendingDrs = newPendingDrs,
+            drsOverlayActive = newPendingDrs != null,
+            lastDrsVerdict = if (newPendingDrs != null) "CLOSE CALL! Review available (${tactics.reviewsLeftUser} left)" else tactics.lastDrsVerdict,
+            testDay = nextDay,
+            testSession = nextSession
+        )
+
         val allOut = updatedWickets >= maxWickets
         val oversDone = nextBallNum >= match.maxOvers * 6
         val chasedInSecond = match.inningsNumber == 2 && match.target > 0 && updatedRuns >= match.target
-        val inningsEnded = allOut || oversDone || chasedInSecond
+        val inningsEnded = (allOut || oversDone || chasedInSecond) && newPendingDrs == null
 
         val updatedWagon = (match.wagonShots + WagonShot(angleDeg, distanceRatio, runsAdded, wicketFell)).takeLast(36)
         val updatedHawk = (match.hawkEyeHistory + hawkDelivery).takeLast(18)
 
-        // Case A: End of 1st innings -> trigger Innings Break
         if (inningsEnded && match.inningsNumber == 1) {
-            val breakMatch = match.copy(
-                runs = updatedRuns,
-                wickets = updatedWickets,
-                ballsBowled = nextBallNum,
-                currentOverRuns = if (isOverEnd) 0 else overRunsTotal,
-                strikerIndex = nextStriker,
-                nonStrikerIndex = nextNonStriker,
-                nextBatterIndex = nextBatter,
-                currentBowlerIndex = nextBowlerIdx,
-                selectedUserBowlerId = nextSelectedUserBowler,
-                batterScorecard = updatedBatCard,
-                bowlerScorecard = updatedBowlCard,
-                wagonShots = updatedWagon,
-                hawkEyeHistory = updatedHawk,
-                lastEvent = event,
-                animationSeq = match.animationSeq + 1L,
-                inningsBreakPending = true,
-                log = (listOf(event) + match.log).take(40)
-            )
             return state.copy(
                 careerPlayer = updatedCareerPlayer,
                 seasonStats = updatedSeasonStats,
-                activeMatch = breakMatch
+                activeMatch = match.copy(
+                    runs = updatedRuns,
+                    wickets = updatedWickets,
+                    ballsBowled = nextBallNum,
+                    projectedScore = projected,
+                    currentOverRuns = if (isOverEnd) 0 else overRunsTotal,
+                    strikerIndex = nextStriker,
+                    nonStrikerIndex = nextNonStriker,
+                    nextBatterIndex = nextBatter,
+                    currentBowlerIndex = nextBowlerIdx,
+                    selectedUserBowlerId = nextSelectedUserBowler,
+                    batterScorecard = updatedBatCard,
+                    bowlerScorecard = updatedBowlCard,
+                    wagonShots = updatedWagon,
+                    hawkEyeHistory = updatedHawk,
+                    tactics = updatedTactics,
+                    playerStamina = updatedStamina,
+                    playerForm = updatedForm,
+                    lastEvent = event,
+                    animationSeq = match.animationSeq + 1L,
+                    inningsBreakPending = true,
+                    log = (listOf(event) + match.log).take(40)
+                )
             )
         }
 
-        // Case B: End of 2nd innings -> Match Finished!
         if (inningsEnded && match.inningsNumber == 2) {
             val chasingTeamWon = updatedRuns >= match.target
             val isTie = updatedRuns == match.target - 1
@@ -628,7 +1013,7 @@ object MatchEngine {
             val userWon = if (isTie) true else if (userChasing) chasingTeamWon else !chasingTeamWon
 
             val resultText = when {
-                isTie -> "SUPER OVER THRILLER! ${homeTeam.shortCode} EDGE A TIE!"
+                isTie -> "THRILLING TIE! ${homeTeam.shortCode} EDGE ON BOUNDARY COUNT!"
                 userChasing && userWon -> "${homeTeam.shortCode} WON BY ${maxWickets - updatedWickets} WICKETS!"
                 userChasing && !userWon -> "${awayTeam.shortCode} WON BY ${match.target - 1 - updatedRuns} RUNS"
                 !userChasing && userWon -> "${homeTeam.shortCode} DEFENDED BY ${match.target - 1 - updatedRuns} RUNS!"
@@ -643,11 +1028,15 @@ object MatchEngine {
                 runs = updatedRuns,
                 wickets = updatedWickets,
                 ballsBowled = nextBallNum,
+                projectedScore = projected,
                 currentOverRuns = 0,
                 batterScorecard = updatedBatCard,
                 bowlerScorecard = updatedBowlCard,
                 wagonShots = updatedWagon,
                 hawkEyeHistory = updatedHawk,
+                tactics = updatedTactics,
+                playerStamina = updatedStamina,
+                playerForm = updatedForm,
                 lastEvent = event,
                 animationSeq = match.animationSeq + 1L,
                 isFinished = true,
@@ -671,30 +1060,31 @@ object MatchEngine {
             )
         }
 
-        // Case C: Match continues
-        val ongoingMatch = match.copy(
-            runs = updatedRuns,
-            wickets = updatedWickets,
-            ballsBowled = nextBallNum,
-            currentOverRuns = if (isOverEnd) 0 else overRunsTotal,
-            strikerIndex = nextStriker,
-            nonStrikerIndex = nextNonStriker,
-            nextBatterIndex = nextBatter,
-            currentBowlerIndex = nextBowlerIdx,
-            selectedUserBowlerId = nextSelectedUserBowler,
-            batterScorecard = updatedBatCard,
-            bowlerScorecard = updatedBowlCard,
-            wagonShots = updatedWagon,
-            hawkEyeHistory = updatedHawk,
-            lastEvent = event,
-            animationSeq = match.animationSeq + 1L,
-            log = (listOf(event) + match.log).take(40)
-        )
-
         return state.copy(
             careerPlayer = updatedCareerPlayer,
             seasonStats = updatedSeasonStats,
-            activeMatch = ongoingMatch
+            activeMatch = match.copy(
+                runs = updatedRuns,
+                wickets = updatedWickets,
+                ballsBowled = nextBallNum,
+                projectedScore = projected,
+                currentOverRuns = if (isOverEnd) 0 else overRunsTotal,
+                strikerIndex = nextStriker,
+                nonStrikerIndex = nextNonStriker,
+                nextBatterIndex = nextBatter,
+                currentBowlerIndex = nextBowlerIdx,
+                selectedUserBowlerId = nextSelectedUserBowler,
+                batterScorecard = updatedBatCard,
+                bowlerScorecard = updatedBowlCard,
+                wagonShots = updatedWagon,
+                hawkEyeHistory = updatedHawk,
+                tactics = updatedTactics,
+                playerStamina = updatedStamina,
+                playerForm = updatedForm,
+                lastEvent = event,
+                animationSeq = match.animationSeq + 1L,
+                log = (listOf(event) + match.log).take(40)
+            )
         )
     }
 
@@ -734,6 +1124,14 @@ object MatchEngine {
             bowlerScorecard = nextBowlSquad.map { BowlerMatchStats(it.id, it.name) },
             wagonShots = emptyList(),
             hawkEyeHistory = emptyList(),
+            tactics = match.tactics.copy(
+                reviewsLeftUser = 2,
+                reviewsLeftOpp = 2,
+                pendingDrs = null,
+                drsOverlayActive = false,
+                lastDrsVerdict = "",
+                testDay = if (match.matchFormat.isRedBall) (match.tactics.testDay + 1).coerceAtMost(5) else match.tactics.testDay
+            ),
             inningsBreakPending = false,
             lastEvent = null
         )
@@ -750,7 +1148,7 @@ object MatchEngine {
         val remaining = 6 - (cur.activeMatch.ballsBowled % 6)
         repeat(remaining) {
             val m = cur.activeMatch
-            if (!m.isFinished && !m.inningsBreakPending) {
+            if (!m.isFinished && !m.inningsBreakPending && m.tactics.pendingDrs == null) {
                 cur = if (m.inningsMode == InningsMode.BATTING) {
                     playUserBattingBall(cur, aggression, direction, 0.42f + Random.nextFloat() * 0.16f)
                 } else {
@@ -769,7 +1167,7 @@ object MatchEngine {
     ): GameState {
         var cur = state
         var guard = 0
-        while (!cur.activeMatch.isFinished && !cur.activeMatch.inningsBreakPending && guard < 130) {
+        while (!cur.activeMatch.isFinished && !cur.activeMatch.inningsBreakPending && cur.activeMatch.tactics.pendingDrs == null && guard < 180) {
             cur = if (cur.activeMatch.inningsMode == InningsMode.BATTING) {
                 playUserBattingBall(cur, aggression, direction, 0.40f + Random.nextFloat() * 0.20f)
             } else {
@@ -809,10 +1207,7 @@ object MatchEngine {
     ): List<SeasonPlayerStat> {
         val map = current.associateBy { it.playerId }.toMutableMap()
         val prevBat = map[batter.id] ?: SeasonPlayerStat(batter.id, batter.name, batterTeamCode)
-        map[batter.id] = prevBat.copy(
-            runs = prevBat.runs + runs,
-            balls = prevBat.balls + 1
-        )
+        map[batter.id] = prevBat.copy(runs = prevBat.runs + runs, balls = prevBat.balls + 1)
         val prevBowl = map[bowler.id] ?: SeasonPlayerStat(bowler.id, bowler.name, bowlerTeamCode)
         map[bowler.id] = prevBowl.copy(
             wickets = prevBowl.wickets + if (isWicket) 1 else 0,
@@ -832,19 +1227,9 @@ object MatchEngine {
         val match = state.activeMatch
         val winnerId = if (userWon) match.homeTeamId else match.awayTeamId
 
-        // Update standings (only League stage updates league table; plus simulate AI vs AI matches in background)
         var updatedStandings = state.standings
         if (match.stage == PlayoffStage.LEAGUE) {
-            updatedStandings = applyMatchToStandings(
-                updatedStandings,
-                match.homeTeamId,
-                match.awayTeamId,
-                userWon,
-                userRuns,
-                oppRuns,
-                match.maxOvers
-            )
-            // Simulate one round of AI vs AI matches so table stays balanced
+            updatedStandings = applyMatchToStandings(updatedStandings, match.homeTeamId, match.awayTeamId, userWon, userRuns, oppRuns, match.maxOvers)
             val otherTeams = updatedStandings.map { it.teamId }
                 .filter { it != match.homeTeamId && it != match.awayTeamId }
                 .shuffled()
@@ -859,28 +1244,21 @@ object MatchEngine {
             }
         }
 
-        // Mark completed fixture
         var updatedFixtures = state.fixtures.map { fx ->
-            if (fx.id == match.fixtureId) {
-                fx.copy(isCompleted = true, summary = resultSummary, winnerTeamId = winnerId)
-            } else fx
+            if (fx.id == match.fixtureId) fx.copy(isCompleted = true, summary = resultSummary, winnerTeamId = winnerId) else fx
         }
 
         var trophies = state.trophiesWon
         var championBanner = state.lastChampionBanner
-
-        // Advance Playoffs when League Stage completes
         val allLeagueDone = updatedFixtures.filter { it.stage == PlayoffStage.LEAGUE }.all { it.isCompleted }
         val hasPlayoffs = updatedFixtures.any { it.stage != PlayoffStage.LEAGUE }
 
         if (allLeagueDone && !hasPlayoffs && updatedStandings.size >= 4) {
             val top4 = updatedStandings.take(4)
-            val userInTop4 = top4.any { it.teamId == state.selectedTeamId }
-            val q1Home = if (userInTop4) state.selectedTeamId else top4[0].teamId
+            val q1Home = if (top4.any { it.teamId == state.selectedTeamId }) state.selectedTeamId else top4[0].teamId
             val q1Away = top4.first { it.teamId != q1Home }.teamId
             val elimHome = top4.first { it.teamId != q1Home && it.teamId != q1Away }.teamId
             val elimAway = top4.last { it.teamId != q1Home && it.teamId != q1Away }.teamId
-
             updatedFixtures = updatedFixtures + listOf(
                 SeasonFixture("PO_Q1", 7, PlayoffStage.QUALIFIER_1, q1Home, q1Away),
                 SeasonFixture("PO_ELIM", 7, PlayoffStage.ELIMINATOR, elimHome, elimAway, isCompleted = true, winnerTeamId = elimHome, summary = "${RealCricketDatabase.getTeamById(elimHome).shortCode} won Eliminator")
@@ -889,7 +1267,6 @@ object MatchEngine {
             val elimWinner = updatedFixtures.firstOrNull { it.stage == PlayoffStage.ELIMINATOR }?.winnerTeamId
                 ?: updatedStandings.getOrNull(2)?.teamId ?: match.awayTeamId
             if (userWon) {
-                // User advances straight to Grand Final!
                 val loserQ1 = match.awayTeamId
                 val finalistOpp = if (Random.nextBoolean()) loserQ1 else elimWinner
                 updatedFixtures = updatedFixtures + listOf(
@@ -897,12 +1274,10 @@ object MatchEngine {
                     SeasonFixture("PO_FINAL", 9, PlayoffStage.FINAL, state.selectedTeamId, finalistOpp)
                 )
             } else {
-                // User drops to Qualifier 2 for second chance!
                 updatedFixtures = updatedFixtures + SeasonFixture("PO_Q2", 8, PlayoffStage.QUALIFIER_2, state.selectedTeamId, elimWinner)
             }
         } else if (match.stage == PlayoffStage.QUALIFIER_2) {
-            val q1Winner = updatedFixtures.firstOrNull { it.stage == PlayoffStage.QUALIFIER_1 }?.winnerTeamId
-                ?: updatedStandings.first().teamId
+            val q1Winner = updatedFixtures.firstOrNull { it.stage == PlayoffStage.QUALIFIER_1 }?.winnerTeamId ?: updatedStandings.first().teamId
             if (userWon) {
                 updatedFixtures = updatedFixtures + SeasonFixture("PO_FINAL", 9, PlayoffStage.FINAL, state.selectedTeamId, q1Winner)
             } else {
@@ -973,13 +1348,12 @@ object MatchEngine {
         }.sortedWith(compareByDescending<StandingRow> { it.points }.thenByDescending { it.netRunRate })
     }
 
-    // ==================== LIVE IPL-STYLE MEGA AUCTION ENGINE ====================
+    // ==================== LIVE AUCTION (COMPATIBLE WITH V3) ====================
 
     fun startAuctionLot(state: GameState, player: Player): GameState {
         val basePrice = (player.priceCrores * 0.65).coerceAtLeast(2.0).let { (it * 2).roundToInt() / 2.0 }
         val rivals = RealCricketDatabase.teamsForLeague(state.activeLeague).filter { it.id != state.selectedTeamId }
         val openerRival = rivals.randomOrNull() ?: RealCricketDatabase.allTeams.first { it.id != state.selectedTeamId }
-
         return state.copy(
             liveAuction = state.liveAuction.copy(
                 isActive = true,
@@ -999,13 +1373,10 @@ object MatchEngine {
     fun userRaiseBid(state: GameState): GameState {
         val auc = state.liveAuction
         val player = auc.currentPlayer ?: return state
-        if (!auc.isActive || auc.awaitRtmDecision) return state
-        if (auc.highestBidderTeamId == state.selectedTeamId) return state
-
+        if (!auc.isActive || auc.awaitRtmDecision || auc.highestBidderTeamId == state.selectedTeamId) return state
         val increment = if (auc.currentBidCrores >= 10.0) 1.0 else 0.5
         val nextBid = ((auc.currentBidCrores + increment) * 10).roundToInt() / 10.0
         if (state.purseCrores < nextBid) return state
-
         val userClub = RealCricketDatabase.getTeamById(state.selectedTeamId)
         val entry = "${userClub.shortCode} (YOU) bids ₹${formatCr(nextBid)} Cr!"
         return state.copy(
@@ -1024,17 +1395,14 @@ object MatchEngine {
         val auc = state.liveAuction
         val player = auc.currentPlayer ?: return state
         if (!auc.isActive || auc.awaitRtmDecision) return state
-
         val maxAiWillingness = (player.priceCrores * (0.95 + Random.nextDouble(0.0, 0.35))).coerceAtMost(28.0)
 
-        // If user currently holds highest bid, AI rivals may jump back in before gavel falls!
         if (auc.highestBidderTeamId == state.selectedTeamId && auc.countdownSec in 2..4 && auc.currentBidCrores < maxAiWillingness) {
             if (Random.nextDouble() < 0.58) {
                 val rivals = RealCricketDatabase.teamsForLeague(state.activeLeague).filter { it.id != state.selectedTeamId }
                 val rival = rivals.randomOrNull() ?: RealCricketDatabase.allTeams.first { it.id != state.selectedTeamId }
                 val inc = if (auc.currentBidCrores >= 10.0) 1.0 else 0.5
                 val rivalBid = ((auc.currentBidCrores + inc) * 10).roundToInt() / 10.0
-                val entry = "${rival.shortCode} counter-bids ₹${formatCr(rivalBid)} Cr!"
                 return state.copy(
                     liveAuction = auc.copy(
                         currentBidCrores = rivalBid,
@@ -1042,7 +1410,7 @@ object MatchEngine {
                         highestBidderCode = rival.shortCode,
                         countdownSec = 5,
                         gavelStatus = "${rival.shortCode} counter-bids! Raise paddle or let gavel fall.",
-                        bidLog = (listOf(entry) + auc.bidLog).take(8)
+                        bidLog = (listOf("${rival.shortCode} counter-bids ₹${formatCr(rivalBid)} Cr!") + auc.bidLog).take(8)
                     )
                 )
             }
@@ -1058,23 +1426,18 @@ object MatchEngine {
             return state.copy(liveAuction = auc.copy(countdownSec = nextSec, gavelStatus = gavelCall))
         }
 
-        // Hammer falls!
-        if (auc.highestBidderTeamId == state.selectedTeamId) {
-            return completeUserSigning(state, player, auc.currentBidCrores, usedRtm = false)
-        } else {
-            // Offer RTM steal if user has RTM cards & enough purse
-            val canRtm = auc.rtmCardsLeft > 0 && state.purseCrores >= auc.currentBidCrores
-            return if (canRtm) {
-                state.copy(
-                    liveAuction = auc.copy(
-                        countdownSec = 0,
-                        awaitRtmDecision = true,
-                        gavelStatus = "${auc.highestBidderCode} won at ₹${formatCr(auc.currentBidCrores)} Cr — Use RTM Card to match?"
-                    )
+        return if (auc.highestBidderTeamId == state.selectedTeamId) {
+            completeUserSigning(state, player, auc.currentBidCrores, false)
+        } else if (auc.rtmCardsLeft > 0 && state.purseCrores >= auc.currentBidCrores) {
+            state.copy(
+                liveAuction = auc.copy(
+                    countdownSec = 0,
+                    awaitRtmDecision = true,
+                    gavelStatus = "${auc.highestBidderCode} won at ₹${formatCr(auc.currentBidCrores)} Cr — Use RTM Card to match?"
                 )
-            } else {
-                finalizeSoldToRival(state, player, auc.highestBidderCode, auc.currentBidCrores)
-            }
+            )
+        } else {
+            finalizeSoldToRival(state, player, auc.highestBidderCode, auc.currentBidCrores)
         }
     }
 
@@ -1088,7 +1451,7 @@ object MatchEngine {
         val auc = state.liveAuction
         val player = auc.currentPlayer ?: return state
         if (!auc.awaitRtmDecision || auc.rtmCardsLeft <= 0 || state.purseCrores < auc.currentBidCrores) return state
-        return completeUserSigning(state, player, auc.currentBidCrores, usedRtm = true)
+        return completeUserSigning(state, player, auc.currentBidCrores, true)
     }
 
     private fun completeUserSigning(state: GameState, player: Player, finalPrice: Double, usedRtm: Boolean): GameState {
@@ -1147,9 +1510,7 @@ object MatchEngine {
     fun updateCareerIdentity(state: GameState, newName: String, newNumber: Int): GameState {
         val cleanName = newName.trim().ifEmpty { state.careerPlayer.name }
         val cleanNum = newNumber.coerceIn(1, 99)
-        return state.copy(
-            careerPlayer = state.careerPlayer.copy(name = cleanName, jerseyNumber = cleanNum)
-        )
+        return state.copy(careerPlayer = state.careerPlayer.copy(name = cleanName, jerseyNumber = cleanNum))
     }
 
     private fun formatCr(v: Double): String = String.format(Locale.US, "%.1f", v)
