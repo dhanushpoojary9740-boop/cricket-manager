@@ -431,7 +431,10 @@ data class BallEvent(
     val isExtra: Boolean = false,
     val isLegalBall: Boolean = true,
     val extraTag: String = "",
-    val isFreeHitDelivery: Boolean = false
+    val isFreeHitDelivery: Boolean = false,
+    val carryMeters: Float = 0f,
+    val apexMeters: Float = 0f,
+    val deviationDeg: Float = 0f
 )
 
 data class BatterMatchStats(
@@ -750,6 +753,10 @@ data class MatchState(
     val tossResultText: String = "",
     val selectedPlayingXiIds: List<String> = emptyList(),
     val inningsArchives: List<InningsArchive> = emptyList(),
+    val lastCarryMeters: Float = 0f,
+    val lastApexMeters: Float = 0f,
+    val lastDeviationDeg: Float = 0f,
+    val lastBounceSpeedKmh: Float = 0f,
     val log: List<BallEvent> = emptyList()
 ) {
     val maxOversPerBowler: Int
@@ -797,6 +804,21 @@ data class MatchState(
             return runsLeft.toDouble() / (ballsLeft / 6.0)
         }
 }
+
+data class MatchHistoryEntry(
+    val seasonNumber: Int,
+    val leagueLabel: String,
+    val formatLabel: String,
+    val homeCode: String,
+    val awayCode: String,
+    val resultText: String,
+    val userRuns: Int,
+    val userWickets: Int,
+    val oppRuns: Int,
+    val oppWickets: Int,
+    val manOfTheMatch: String,
+    val won: Boolean
+)
 
 data class TeamRankingRow(
     val teamId: String,
