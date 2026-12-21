@@ -2,6 +2,7 @@ package com.cricketmanager.data
 
 import android.content.Context
 import com.cricketmanager.engine.MatchEngine
+import com.cricketmanager.model.ExtrasBreakdown
 import com.cricketmanager.model.FranchiseBusinessState
 import com.cricketmanager.model.GameState
 import com.cricketmanager.model.MatchFormat
@@ -12,12 +13,14 @@ import com.google.gson.Gson
 class SaveRepository(context: Context) {
     private val prefs = context.getSharedPreferences("cricket_manager_save", Context.MODE_PRIVATE)
     private val gson = Gson()
-    private val keyState = "game_state_pro_v5"
+    private val keyState = "game_state_pro_v6"
+    private val keyLegacyV5 = "game_state_pro_v5"
     private val keyLegacyV4 = "game_state_pro_v4"
-    private val keyBackup = "game_state_pro_v5_backup"
+    private val keyBackup = "game_state_pro_v6_backup"
 
     fun load(): GameState {
         val raw = prefs.getString(keyState, null)
+            ?: prefs.getString(keyLegacyV5, null)
             ?: prefs.getString(keyLegacyV4, null)
             ?: return MatchEngine.createNewGame()
         return parseSafe(raw) ?: MatchEngine.createNewGame()
@@ -84,6 +87,9 @@ class SaveRepository(context: Context) {
                 overHistoryInn1 = loaded.activeMatch.overHistoryInn1 ?: emptyList(),
                 overHistoryInn2 = loaded.activeMatch.overHistoryInn2 ?: emptyList(),
                 fallOfWickets = loaded.activeMatch.fallOfWickets ?: emptyList(),
+                extras = loaded.activeMatch.extras ?: ExtrasBreakdown(),
+                selectedPlayingXiIds = loaded.activeMatch.selectedPlayingXiIds ?: emptyList(),
+                inningsArchives = loaded.activeMatch.inningsArchives ?: emptyList(),
                 originalOvers = if (loaded.activeMatch.originalOvers <= 0) loaded.activeMatch.maxOvers else loaded.activeMatch.originalOvers
             )
             loaded.copy(
