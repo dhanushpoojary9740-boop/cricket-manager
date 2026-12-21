@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cricketmanager.audio.StadiumAudioEngine
 import com.cricketmanager.data.RealCricketDatabase
 import com.cricketmanager.data.SaveRepository
 import com.cricketmanager.model.GameState
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val activeRefreshHz = unlockHighRefreshRate()
         val repo = SaveRepository(this)
+        val audioEngine = StadiumAudioEngine(applicationContext)
 
         setContent {
             MaterialTheme(
@@ -62,7 +64,11 @@ class MainActivity : ComponentActivity() {
                     surface = StadiumPalette.CardSurface
                 )
             ) {
-                CricketProApp(repo = repo, activeRefreshHz = activeRefreshHz)
+                CricketProApp(
+                    repo = repo,
+                    audioEngine = audioEngine,
+                    activeRefreshHz = activeRefreshHz
+                )
             }
         }
     }
@@ -89,7 +95,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun CricketProApp(repo: SaveRepository, activeRefreshHz: Int) {
+private fun CricketProApp(
+    repo: SaveRepository,
+    audioEngine: StadiumAudioEngine,
+    activeRefreshHz: Int
+) {
     var gameState by remember { mutableStateOf(repo.load()) }
     var selectedTab by remember { mutableIntStateOf(0) }
 
@@ -116,19 +126,14 @@ private fun CricketProApp(repo: SaveRepository, activeRefreshHz: Int) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = activeClub.name,
-                                color = Color.White,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Black
-                            )
-                        }
                         Text(
-                            text = "${gameState.activeLeague.seasonLabel} • ₹${String.format(Locale.US, "%.1f", gameState.purseCrores)} Cr • ${gameState.wins}W/${gameState.matchesPlayed}M",
+                            text = activeClub.name,
+                            color = Color.White,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        Text(
+                            text = "${gameState.activeLeague.seasonLabel} • S${gameState.seasonNumber} • ₹${String.format(Locale.US, "%.1f", gameState.purseCrores)} Cr • ${gameState.wins}W/${gameState.matchesPlayed}M",
                             color = StadiumPalette.TextMuted,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
@@ -159,8 +164,8 @@ private fun CricketProApp(repo: SaveRepository, activeRefreshHz: Int) {
             ) {
                 val tabs = listOf(
                     "LIVE" to "Match",
-                    "CUP" to "Leagues",
-                    "XI" to "Franchise",
+                    "CUP" to "Season",
+                    "BID" to "Auction",
                     "PRO" to "Career"
                 )
                 tabs.forEachIndexed { index, (badge, title) ->
@@ -202,9 +207,42 @@ private fun CricketProApp(repo: SaveRepository, activeRefreshHz: Int) {
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             when (selectedTab) {
-                0 -> MatchCenterScreen(gameState, activeRefreshHz, ::updateState)
-                1 -> TournamentScreen(gameState, ::updateState)
-                2 -> FranchiseAuctionScreen(gameState, ::updateState) { updateState(repo.reset()) }
+                0 -> MatchCenterScreen(
+                    state = gameState,
+                    activeRefreshHz = activeRefreshHz,
+                    onUpdate = ::updateState,
+                    onBallPlayed = { runs, isWicket, wonFinal ->
+                        audioEngine.playBallOutcome(
+                            runs = runs,
+                            isWicket = isWicket,
+                            soundEnabled = gameState.soundEnabled,
+                            hapticsEnabled = gameState.hapticsEnabled
+                        )
+                        if (wonFinal) {
+                            audioEngine.playTrophyFanfare(
+                                soundEnabled = gameState.soundEnabled,
+                                hapticsEnabled = gameState.hapticsEnabled
+                            )
+                        }
+                    }
+                )
+                1 -> TournamentScreen(
+                    state = gameState,
+                    onUpdate = ::updateState,
+                    onJumpToMatch = { selectedTab = 0 }
+                )
+                2 -> FranchiseAuctionScreen(
+                    state = gameState,
+                    onUpdate = ::updateState,
+                    onGavelSound = { isSold ->
+                        audioEngine.playGavelSlam(
+                            soundEnabled = gameState.soundEnabled,
+                            hapticsEnabled = gameState.hapticsEnabled,
+                            isSold = isSold
+                        )
+                    },
+                    onReset = { updateState(repo.reset()) }
+                )
                 else -> CareerScreen(gameState, ::updateState)
             }
         }
