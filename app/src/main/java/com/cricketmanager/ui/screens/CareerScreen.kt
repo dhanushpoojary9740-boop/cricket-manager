@@ -54,7 +54,7 @@ fun CareerScreen(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Luxury Player Card with Real Back Jersey
+        // Luxury Back-Jersey Pro Card
         item {
             Box(
                 modifier = Modifier
@@ -85,7 +85,7 @@ fun CareerScreen(
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "${team.shortCode} STAR ALL-ROUNDER",
+                            text = "${team.shortCode} PRO ALL-ROUNDER",
                             color = StadiumPalette.BroadcastGold,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Black,
@@ -110,6 +110,15 @@ fun CareerScreen(
                         )
                     }
                 }
+            }
+        }
+
+        // Trophy Cabinet & Season Milestones
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("TROPHIES", "${state.trophiesWon}", StadiumPalette.BroadcastGold, Modifier.weight(1f))
+                StatTile("SEASON", "S${state.seasonNumber}", StadiumPalette.ElectricBlue, Modifier.weight(1f))
+                StatTile("WIN RATE", if (state.matchesPlayed == 0) "0%" else "${(state.wins * 100) / state.matchesPlayed}%", StadiumPalette.NeonTurf, Modifier.weight(1f))
             }
         }
 
@@ -202,6 +211,21 @@ fun CareerScreen(
         }
 
         item { Spacer(modifier = Modifier.height(16.dp)) }
+    }
+}
+
+@Composable
+private fun StatTile(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(StadiumPalette.CardSurface)
+            .border(1.dp, StadiumPalette.BorderSubtle, RoundedCornerShape(14.dp))
+            .padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(label, color = StadiumPalette.TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = color, fontSize = 18.sp, fontWeight = FontWeight.Black)
     }
 }
 
