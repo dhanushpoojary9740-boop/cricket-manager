@@ -26,7 +26,10 @@ import com.cricketmanager.model.SeasonFixture
 import com.cricketmanager.model.SeasonPlayerStat
 import com.cricketmanager.model.ShotAggression
 import com.cricketmanager.model.ShotDirection
+import com.cricketmanager.model.JerseyKit
+import com.cricketmanager.model.PlayerRankingRow
 import com.cricketmanager.model.StandingRow
+import com.cricketmanager.model.TeamRankingRow
 import com.cricketmanager.model.TacticalState
 import com.cricketmanager.model.TeamClub
 import com.cricketmanager.model.TimingGrade
@@ -83,7 +86,8 @@ object MatchEngine {
             seasonStats = emptyList(),
             liveAuction = LiveAuctionState(),
             selectedOversPerMatch = 5,
-            selectedFormat = MatchFormat.T20_5
+            selectedFormat = MatchFormat.T20_5,
+            teamRankings = buildInitialTeamRankings()
         )
         val firstFixture = fixtures.firstOrNull()
         return baseState.copy(
@@ -178,11 +182,12 @@ object MatchEngine {
     }
 
     fun activeBattingOrder(state: GameState): List<Player> {
-        val base = if (state.customSquadOverrides.isNotEmpty()) {
+        val rawBase = if (state.customSquadOverrides.isNotEmpty()) {
             state.customSquadOverrides
         } else {
             RealCricketDatabase.getTeamById(state.selectedTeamId).squad
         }
+        val base = rawBase.map { state.customPlayerEdits[it.id] ?: it }
         val withoutHero = base.filterNot { it.id == state.careerPlayer.id }
         val opener = withoutHero.firstOrNull()
         return buildList {
@@ -1313,6 +1318,7 @@ object MatchEngine {
             fanBase = state.fanBase + fanDelta,
             standings = updatedStandings,
             fixtures = updatedFixtures,
+            teamRankings = updateTeamRankings(state.teamRankings, match.homeTeamId, match.awayTeamId, userWon),
             lastChampionBanner = championBanner
         )
     }
@@ -1511,6 +1517,96 @@ object MatchEngine {
         val cleanName = newName.trim().ifEmpty { state.careerPlayer.name }
         val cleanNum = newNumber.coerceIn(1, 99)
         return state.copy(careerPlayer = state.careerPlayer.copy(name = cleanName, jerseyNumber = cleanNum))
+    }
+
+    // ==================== STUDIO EDITOR, CUSTOM KITS & ICC RANKINGS ====================
+
+    fun resolveTeamKit(state: GameState, teamId: String): JerseyKit {
+        return state.customKits[teamId] ?: RealCricketDatabase.getTeamById(teamId).jersey
+    }
+
+    fun saveCustomKit(state: GameState, teamId: String, kit: JerseyKit): GameState {
+        return state.copy(customKits = state.customKits + (teamId to kit))
+    }
+
+    fun resetCustomKit(state: GameState, teamId: String): GameState {
+        return state.copy(customKits = state.customKits - teamId)
+    }
+
+    fun saveEditedPlayer(state: GameState, edited: Player): GameState {
+        val nextEdits = state.customPlayerEdits + (edited.id to edited)
+        val nextCareer = if (edited.id == state.careerPlayer.id) edited else state.careerPlayer
+        val nextSquad = state.customSquadOverrides.map { if (it.id == edited.id) edited else it }
+        return state.copy(
+            careerPlayer = nextCareer,
+            customSquadOverrides = nextSquad,
+            customPlayerEdits = nextEdits
+        )
+    }
+
+    fun buildInitialTeamRankings(): List<TeamRankingRow> {
+        return RealCricketDatabase.allTeams.map { team ->
+            TeamRankingRow(
+                teamId = team.id,
+                teamName = team.name,
+                shortCode = team.shortCode,
+                ratingPoints = (team.teamRating * 1.45).roundToInt() + team.titlesWon * 6,
+                winsCount = team.titlesWon
+            )
+        }.sortedByDescending { it.ratingPoints }
+    }
+
+    fun effectiveTeamRankings(state: GameState): List<TeamRankingRow> {
+        return if (state.teamRankings.isEmpty()) buildInitialTeamRankings()
+        else state.teamRankings.sortedByDescending { it.ratingPoints }
+    }
+
+    private fun updateTeamRankings(
+        current: List<TeamRankingRow>,
+        homeId: String,
+        awayId: String,
+        homeWon: Boolean
+    ): List<TeamRankingRow> {
+        val base = if (current.isEmpty()) buildInitialTeamRankings() else current
+        return base.map { row ->
+            when (row.teamId) {
+                homeId -> row.copy(
+                    ratingPoints = (row.ratingPoints + if (homeWon) 8 else -4).coerceIn(50, 260),
+                    winsCount = row.winsCount + if (homeWon) 1 else 0
+                )
+                awayId -> row.copy(
+                    ratingPoints = (row.ratingPoints + if (homeWon) -4 else 8).coerceIn(50, 260),
+                    winsCount = row.winsCount + if (homeWon) 0 else 1
+                )
+                else -> row
+            }
+        }.sortedByDescending { it.ratingPoints }
+    }
+
+    fun topPlayerRankings(state: GameState): Triple<List<PlayerRankingRow>, List<PlayerRankingRow>, List<PlayerRankingRow>> {
+        val seasonMap = state.seasonStats.associateBy { it.playerId }
+        val pool = (RealCricketDatabase.allTeams.flatMap { t ->
+            t.squad.map { p -> (state.customPlayerEdits[p.id] ?: p) to t.shortCode }
+        } + listOf(state.careerPlayer to RealCricketDatabase.getTeamById(state.selectedTeamId).shortCode))
+            .distinctBy { it.first.id }
+
+        val batters = pool.map { (p, code) ->
+            val bonus = (seasonMap[p.id]?.runs ?: 0) * 2
+            PlayerRankingRow(p.id, p.name, code, p.role.badge, p.batting * 9 + bonus)
+        }.sortedByDescending { it.ratingPoints }.take(8)
+
+        val bowlers = pool.map { (p, code) ->
+            val bonus = (seasonMap[p.id]?.wickets ?: 0) * 28
+            PlayerRankingRow(p.id, p.name, code, p.role.badge, p.bowling * 9 + bonus)
+        }.sortedByDescending { it.ratingPoints }.take(8)
+
+        val allRounders = pool.filter { it.first.role == PlayerRole.ALL_ROUNDER }.map { (p, code) ->
+            val st = seasonMap[p.id]
+            val bonus = (st?.runs ?: 0) + (st?.wickets ?: 0) * 18
+            PlayerRankingRow(p.id, p.name, code, p.role.badge, ((p.batting + p.bowling) * 4) + bonus)
+        }.sortedByDescending { it.ratingPoints }.take(8)
+
+        return Triple(batters, bowlers, allRounders)
     }
 
     private fun formatCr(v: Double): String = String.format(Locale.US, "%.1f", v)
