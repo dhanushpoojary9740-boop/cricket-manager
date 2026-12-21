@@ -497,6 +497,110 @@ data class SeasonFixture(
     val winnerTeamId: String = ""
 )
 
+
+data class OverSummary(
+    val overNumber: Int,
+    val runsInOver: Int,
+    val cumulativeRuns: Int,
+    val wicketsInOver: Int
+)
+
+data class FallOfWicket(
+    val wicketNumber: Int,
+    val runs: Int,
+    val overText: String,
+    val batterName: String
+)
+
+data class SponsorDeal(
+    val id: String,
+    val name: String,
+    val category: String,
+    val signingFeeCr: Double,
+    val bonusPerWinCr: Double
+)
+
+data class MentorProfile(
+    val id: String,
+    val name: String,
+    val defaultTeamId: String,
+    val specialty: String,
+    val costCr: Double,
+    val batBoost: Int,
+    val bwlBoost: Int,
+    val composureNote: String
+)
+
+data class YouthProspect(
+    val id: String,
+    val name: String,
+    val country: String,
+    val role: PlayerRole,
+    val age: Int,
+    val batting: Int,
+    val bowling: Int,
+    val fielding: Int,
+    val potential: Int,
+    val costCr: Double
+)
+
+data class FranchiseBusinessState(
+    val stadiumLevel: Int = 1,
+    val pitchLevel: Int = 1,
+    val sponsorId: String = "sp_starter",
+    val sponsorName: String = "Regional Telecom",
+    val sponsorWinBonusCr: Double = 0.8,
+    val welfareFundCr: Double = 0.0,
+    val totalTicketRevenueCr: Double = 0.0,
+    val activeMentorId: String = "",
+    val activeMentorName: String = "",
+    val mentorBatBoost: Int = 0,
+    val mentorBwlBoost: Int = 0,
+    val battingCoachLevel: Int = 1,
+    val bowlingCoachLevel: Int = 1,
+    val injuredPlayerDays: Map<String, Int> = emptyMap(),
+    val youthPool: List<YouthProspect> = emptyList(),
+    val financeLog: List<String> = emptyList()
+)
+
+data class HeadToHeadRow(
+    val opponentId: String,
+    val opponentCode: String,
+    val played: Int = 0,
+    val won: Int = 0,
+    val lost: Int = 0
+)
+
+data class HallOfFameEntry(
+    val season: Int,
+    val leagueLabel: String,
+    val championName: String,
+    val orangeCap: String,
+    val purpleCap: String
+)
+
+data class RecordsBookState(
+    val highestTotalScore: Int = 0,
+    val highestTotalTeam: String = "—",
+    val highestTotalSeason: String = "—",
+    val fastestFiftyBalls: Int = 999,
+    val fastestFiftyHolder: String = "—",
+    val bestBowlingWkts: Int = 0,
+    val bestBowlingRuns: Int = 999,
+    val bestBowlingHolder: String = "—",
+    val headToHead: List<HeadToHeadRow> = emptyList(),
+    val hallOfFame: List<HallOfFameEntry> = emptyList()
+)
+
+data class TestInningsSummary(
+    val inningsNumber: Int,
+    val battingCode: String,
+    val runs: Int,
+    val wickets: Int,
+    val oversText: String,
+    val declared: Boolean = false
+)
+
 data class LiveAuctionState(
     val isActive: Boolean = false,
     val currentPlayer: Player? = null,
@@ -508,7 +612,9 @@ data class LiveAuctionState(
     val awaitRtmDecision: Boolean = false,
     val gavelStatus: String = "Select a marquee star to begin live bidding",
     val bidLog: List<String> = emptyList(),
-    val soldBanner: String = ""
+    val soldBanner: String = "",
+    val lastWelfareContributionCr: Double = 0.0,
+    val lastPlayerActualSalaryCr: Double = 0.0
 )
 
 data class MatchState(
@@ -555,6 +661,30 @@ data class MatchState(
     val manOfTheMatchSummary: String = "",
     val fixtureId: String = "",
     val stage: PlayoffStage = PlayoffStage.LEAGUE,
+    val designatedBatterId: String = "",
+    val designatedFielderId: String = "",
+    val overRatePenaltyActive: Boolean = false,
+    val batFlipCall: String = "Hills",
+    val rainInterrupted: Boolean = false,
+    val rainSummary: String = "",
+    val dlsApplied: Boolean = false,
+    val originalOvers: Int = 5,
+    val isSuperOver: Boolean = false,
+    val superOverRound: Int = 0,
+    val superOverPending: Boolean = false,
+    val superOverSavedUserRuns: Int = 0,
+    val testInningsHistory: List<TestInningsSummary> = emptyList(),
+    val testUserTotal: Int = 0,
+    val testOppTotal: Int = 0,
+    val followOnAvailable: Boolean = false,
+    val followOnEnforced: Boolean = false,
+    val secondNewBallTaken: Boolean = false,
+    val matchDrawn: Boolean = false,
+    val overHistoryInn1: List<OverSummary> = emptyList(),
+    val overHistoryInn2: List<OverSummary> = emptyList(),
+    val currentPartnershipRuns: Int = 0,
+    val currentPartnershipBalls: Int = 0,
+    val fallOfWickets: List<FallOfWicket> = emptyList(),
     val log: List<BallEvent> = emptyList()
 ) {
     val oversDisplay: String
@@ -612,5 +742,9 @@ data class GameState(
     val customKits: Map<String, JerseyKit> = emptyMap(),
     val customPlayerEdits: Map<String, Player> = emptyMap(),
     val teamRankings: List<TeamRankingRow> = emptyList(),
+    val business: FranchiseBusinessState = FranchiseBusinessState(),
+    val records: RecordsBookState = RecordsBookState(),
+    val playerAges: Map<String, Int> = emptyMap(),
+    val retiredPlayersLog: List<String> = emptyList(),
     val activeMatch: MatchState = MatchState()
 )
