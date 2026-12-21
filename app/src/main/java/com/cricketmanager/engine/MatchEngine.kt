@@ -1,6 +1,10 @@
 package com.cricketmanager.engine
 
 import com.cricketmanager.data.RealCricketDatabase
+import com.cricketmanager.nativeengine.MonteCarloForecast
+import com.cricketmanager.nativeengine.NativePhysicsBridge
+import com.cricketmanager.nativeengine.ShotTrajectory3D
+import com.cricketmanager.nativeengine.SolvedDelivery3D
 import com.cricketmanager.model.BallEvent
 import com.cricketmanager.model.BatterMatchStats
 import com.cricketmanager.model.BowlerMatchStats
@@ -57,6 +61,35 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 object MatchEngine {
+
+    @Volatile var latestDelivery3D: SolvedDelivery3D? = null
+    @Volatile var latestShot3D: ShotTrajectory3D? = null
+
+    fun forecastMatch(state: GameState, iterations: Int = 1500): MonteCarloForecast {
+        val m = state.activeMatch
+        val isUserBat = m.inningsMode == InningsMode.BATTING
+        val home = RealCricketDatabase.getTeamById(m.homeTeamId)
+        val away = RealCricketDatabase.getTeamById(m.awayTeamId)
+        val batSkill = if (isUserBat) home.teamRating else away.teamRating
+        val bwlSkill = if (isUserBat) away.teamRating else home.teamRating
+        val maxWkts = if (m.isSuperOver) 2 else 10
+        return NativePhysicsBridge.runMonteCarlo(
+            runs = m.runs,
+            wickets = m.wickets,
+            maxWickets = maxWkts,
+            ballsBowled = m.ballsBowled,
+            maxBalls = m.maxOvers * 6,
+            inningsNumber = m.inningsNumber,
+            target = m.target,
+            isUserBatting = isUserBat,
+            pitchType = m.pitch.ordinal,
+            weather = m.tactics.weather.ordinal,
+            battingSkill = batSkill,
+            bowlingSkill = bwlSkill,
+            iterations = iterations,
+            seed = (m.animationSeq + 1L) * 2654435761L + m.runs * 31L + m.wickets * 7L
+        )
+    }
 
     fun createNewGame(
         leagueId: LeagueId = LeagueId.IPL,
@@ -386,6 +419,8 @@ object MatchEngine {
             }
         }
 
+        latestDelivery3D = null
+        latestShot3D = null
         val initialTactics = TacticalState(
             fieldPreset = if (format.isRedBall) FieldPreset.SLIP_CORDON else FieldPreset.POWERPLAY_RING,
             bowlingLine = BowlingLine.OFF_STUMP,
@@ -827,15 +862,24 @@ object MatchEngine {
         val speedDrop = if (bwlStamina < 55) -5.5f else 0f
         val speedKmh = (baseSpeed + delivery.speedDelta + speedDrop).coerceIn(70f, 155f)
 
-        val pitchX = if (!isUserBatting) {
-            (tactics.bowlingLine.xBias + (Random.nextFloat() * 0.28f - 0.14f)).coerceIn(-0.85f, 0.85f)
-        } else {
-            (Random.nextFloat() * 1.4f - 0.7f).coerceIn(-0.85f, 0.85f)
-        }
+        val reqLineBias = if (!isUserBatting) tactics.bowlingLine.xBias else (Random.nextFloat() * 1.2f - 0.6f)
         val baseLenY = if (!isUserBatting) tactics.bowlingLength.yRatio else delivery.pitchLengthRatio
-        val pitchY = (baseLenY + (Random.nextFloat() * 0.12f - 0.06f)).coerceIn(0.28f, 0.93f)
-        val swingBase = delivery.swingFactor + tactics.weather.swingDelta
-        val swingOffset = (if (Random.nextBoolean()) 1f else -1f) * swingBase.coerceAtLeast(0.12f) * (0.18f + Random.nextFloat() * 0.22f)
+        val swingBase = (delivery.swingFactor + tactics.weather.swingDelta).coerceAtLeast(0.15f)
+        val solvedDelivery = NativePhysicsBridge.solveDelivery(
+            speedKmh = speedKmh,
+            lineBias = reqLineBias,
+            lengthRatio = baseLenY,
+            swingFactor = swingBase,
+            pitchWear = tactics.pitchWear.toFloat(),
+            pitchType = match.pitch.ordinal,
+            weather = tactics.weather.ordinal,
+            isPace = isPace,
+            seed = System.nanoTime() xor (match.animationSeq * 6364136223846793005L)
+        )
+        latestDelivery3D = solvedDelivery
+        val pitchX = solvedDelivery.pitchXNorm
+        val pitchY = solvedDelivery.pitchYNorm
+        val swingOffset = solvedDelivery.swingOffsetNorm
 
         val angleDeg = (direction.angleMinDeg + Random.nextFloat() * (direction.angleMaxDeg - direction.angleMinDeg)) % 360f
         val angleRad = (angleDeg * PI / 180.0).toFloat()
@@ -1059,6 +1103,37 @@ object MatchEngine {
             }
         }
 
+        // Solve 3D post-bat shot arc via C++20 RK4 (for real carry distance in meters + 3D GLSL trail)
+        val shotSpeedKmh = when {
+            batterRuns == 6 -> 134f + Random.nextFloat() * 22f
+            batterRuns == 4 -> 112f + Random.nextFloat() * 18f
+            batterRuns == 2 -> 78f + Random.nextFloat() * 14f
+            batterRuns == 1 -> 58f + Random.nextFloat() * 12f
+            else -> 36f
+        }
+        val shotLaunchDeg = when {
+            batterRuns == 6 -> 27f + Random.nextFloat() * 11f
+            batterRuns == 4 -> 9f + Random.nextFloat() * 8f
+            batterRuns > 0 -> 14f + Random.nextFloat() * 10f
+            else -> 6f
+        }
+        val solvedShot = if (!isWide && !wicketFell && batterRuns > 0) {
+            NativePhysicsBridge.solveShot(
+                speedKmh = shotSpeedKmh,
+                launchDeg = shotLaunchDeg,
+                azimuthDeg = angleDeg,
+                spinRpm = if (batterRuns == 6) -240f else 80f,
+                weather = tactics.weather.ordinal
+            )
+        } else null
+        latestShot3D = solvedShot
+        val shotCarryM = solvedShot?.carryMeters ?: 0f
+        val shotApexM = solvedShot?.apexMeters ?: 0f
+
+        if (batterRuns == 6 && shotCarryM > 10f) {
+            commentary = "MASSIVE ${String.format(Locale.US, "%.1f", shotCarryM)}m SIX! ${striker.name} launches ${bowler.name} over ${direction.label.lowercase()} (apex ${String.format(Locale.US, "%.1f", shotApexM)}m)!"
+        }
+
         val impactNote = when {
             isWide -> "WIDE BALL (+1)"
             isNoBall -> "NO-BALL (+1)"
@@ -1072,8 +1147,10 @@ object MatchEngine {
         val drsEligibleWicket = wicketFell && (howOutText.startsWith("lbw") || howOutText.startsWith("c "))
         var newPendingDrs: DrsPendingReview? = null
         if (drsEligibleWicket && isUserBatting && tactics.reviewsLeftUser > 0 && Random.nextDouble() < 0.42) {
-            val overturnToNotOut = Random.nextDouble() < 0.34
-            val umpCall = !overturnToNotOut && Random.nextDouble() < 0.28
+            val hitCode = solvedDelivery.hittingStumps // 1=hitting, 2=clipping(UC), 0=missing
+            val isMissing = hitCode == 0 || !solvedDelivery.pitchingInline
+            val umpCall = hitCode == 2
+            val finalOut = !isMissing
             newPendingDrs = DrsPendingReview(
                 id = match.animationSeq + 1L,
                 batterName = striker.name,
@@ -1081,10 +1158,10 @@ object MatchEngine {
                 deliveryLabel = delivery.label,
                 isUserReviewing = true,
                 originalDecisionOut = true,
-                pitchingLabel = if (overturnToNotOut) "OUTSIDE LEG" else "IN LINE",
-                impactLabel = if (overturnToNotOut) "OUTSIDE OFF" else if (umpCall) "UMPIRE'S CALL" else "IN LINE",
-                wicketsLabel = if (overturnToNotOut) "MISSING STUMPS" else if (umpCall) "CLIPPING (U.C.)" else "HITTING STUMPS",
-                finalOut = !overturnToNotOut,
+                pitchingLabel = if (solvedDelivery.pitchingInline) "IN LINE" else if (solvedDelivery.bounceX < 0f) "OUTSIDE OFF" else "OUTSIDE LEG",
+                impactLabel = if (solvedDelivery.impactInline) "IN LINE" else if (umpCall) "UMPIRE'S CALL" else "OUTSIDE",
+                wicketsLabel = when (hitCode) { 1 -> "HITTING STUMPS"; 2 -> "CLIPPING (U.C.)"; else -> "MISSING STUMPS" },
+                finalOut = finalOut,
                 isUmpiresCall = umpCall,
                 countdownSec = 15,
                 pitchXNorm = pitchX,
@@ -1136,7 +1213,10 @@ object MatchEngine {
             isExtra = isExtra,
             isLegalBall = isLegalBall,
             extraTag = extraTag,
-            isFreeHitDelivery = isFreeHitNow
+            isFreeHitDelivery = isFreeHitNow,
+            carryMeters = shotCarryM,
+            apexMeters = shotApexM,
+            deviationDeg = solvedDelivery.deviationDeg
         )
 
         val hawkDelivery = HawkEyeDelivery(
@@ -1390,6 +1470,10 @@ object MatchEngine {
             currentPartnershipRuns = nextPartRuns,
             currentPartnershipBalls = nextPartBalls,
             fallOfWickets = updatedFow,
+            lastCarryMeters = shotCarryM,
+            lastApexMeters = shotApexM,
+            lastDeviationDeg = solvedDelivery.deviationDeg,
+            lastBounceSpeedKmh = solvedDelivery.bounceSpeedKmh,
             lastEvent = event,
             animationSeq = match.animationSeq + 1L,
             log = (listOf(event) + match.log).take(40)
@@ -1536,6 +1620,8 @@ object MatchEngine {
     }
 
     fun startSecondInnings(state: GameState): GameState {
+        latestDelivery3D = null
+        latestShot3D = null
         val match = state.activeMatch
         if (!match.inningsBreakPending) return state
 
