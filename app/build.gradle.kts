@@ -12,8 +12,8 @@ android {
         applicationId = "com.cricketmanager.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "6.0.0-pro"
+        versionCode = 8
+        versionName = "6.0.1-fix"
     }
 
     signingConfigs {
