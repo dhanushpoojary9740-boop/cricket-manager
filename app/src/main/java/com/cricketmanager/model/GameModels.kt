@@ -41,6 +41,14 @@ enum class LeagueId(
         formatLabel = "International",
         defaultOvers = 20,
         accentHex = 0xFFA855F7
+    ),
+    LEGENDS(
+        shortName = "LEGENDS",
+        fullName = "All-Time Greats & World XI",
+        seasonLabel = "ATG XI",
+        formatLabel = "Legends / Icons",
+        defaultOvers = 20,
+        accentHex = 0xFFFBBF24
     )
 }
 
@@ -564,6 +572,22 @@ data class MatchState(
         }
 }
 
+data class TeamRankingRow(
+    val teamId: String,
+    val teamName: String,
+    val shortCode: String,
+    val ratingPoints: Int,
+    val winsCount: Int = 0
+)
+
+data class PlayerRankingRow(
+    val playerId: String,
+    val playerName: String,
+    val teamCode: String,
+    val roleBadge: String,
+    val ratingPoints: Int
+)
+
 data class GameState(
     val activeLeague: LeagueId = LeagueId.IPL,
     val selectedTeamId: String = "rcb",
@@ -585,5 +609,8 @@ data class GameState(
     val soundEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val lastChampionBanner: String = "",
+    val customKits: Map<String, JerseyKit> = emptyMap(),
+    val customPlayerEdits: Map<String, Player> = emptyMap(),
+    val teamRankings: List<TeamRankingRow> = emptyList(),
     val activeMatch: MatchState = MatchState()
 )
