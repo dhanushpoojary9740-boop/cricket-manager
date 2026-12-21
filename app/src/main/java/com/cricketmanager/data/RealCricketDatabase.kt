@@ -572,7 +572,102 @@ object RealCricketDatabase {
                 p("sl_10", "Nuwan Thushara", "SL", PlayerRole.PACE_BOWLER, 53, 32, 24, 86, 80, 9.0),
                 p("sl_11", "Dunith Wellalage", "SL", PlayerRole.ALL_ROUNDER, 1, 23, 72, 85, 84, 9.5)
             )
+        ),
+
+        // ==================== ALL-TIME GREATS & WORLD XI (LEGENDS) ====================
+        TeamClub(
+            id = "atg_world",
+            leagueId = LeagueId.LEGENDS,
+            name = "World All-Time XI",
+            shortCode = "WXI",
+            homeGround = "Lord's Cricket Ground",
+            city = "London",
+            titlesWon = 5,
+            jersey = JerseyKit(0xFF0F172A, 0xFF1E293B, 0xFFF5C451, 0xFFFDE047, JerseyPattern.ROYAL_CHEVRON, "WORLD XI"),
+            squad = listOf(
+                p("wxi_1", "Sachin Tendulkar", "IND", PlayerRole.BATTER, 10, 35, 99, 58, 88, 30.0, cap = true),
+                p("wxi_2", "Adam Gilchrist", "AUS", PlayerRole.WICKET_KEEPER, 18, 33, 94, 15, 95, 22.0),
+                p("wxi_3", "Vivian Richards", "WI", PlayerRole.BATTER, 9, 32, 97, 52, 92, 26.0),
+                p("wxi_4", "Brian Lara", "WI", PlayerRole.BATTER, 9, 34, 98, 25, 86, 25.0),
+                p("wxi_5", "AB de Villiers", "SA", PlayerRole.BATTER, 17, 32, 98, 28, 96, 28.0),
+                p("wxi_6", "Jacques Kallis", "SA", PlayerRole.ALL_ROUNDER, 3, 34, 95, 90, 91, 26.0),
+                p("wxi_7", "Wasim Akram", "PAK", PlayerRole.PACE_BOWLER, 33, 32, 62, 98, 85, 25.0),
+                p("wxi_8", "Shane Warne", "AUS", PlayerRole.SPIN_BOWLER, 23, 33, 56, 99, 86, 27.0),
+                p("wxi_9", "Dale Steyn", "SA", PlayerRole.PACE_BOWLER, 8, 30, 36, 98, 86, 24.0),
+                p("wxi_10", "Muttiah Muralitharan", "SL", PlayerRole.SPIN_BOWLER, 800, 32, 28, 99, 82, 26.0),
+                p("wxi_11", "Glenn McGrath", "AUS", PlayerRole.PACE_BOWLER, 11, 33, 32, 98, 83, 24.0)
+            )
+        ),
+        TeamClub(
+            id = "atg_ind",
+            leagueId = LeagueId.LEGENDS,
+            name = "India Legends XI",
+            shortCode = "IND-L",
+            homeGround = "Wankhede Stadium",
+            city = "Mumbai",
+            titlesWon = 4,
+            jersey = JerseyKit(0xFF0284C7, 0xFF0C4A6E, 0xFFF97316, 0xFFFFFFFF, JerseyPattern.TIGER_SLASH, "LEGENDS"),
+            squad = listOf(
+                p("indl_1", "Virender Sehwag", "IND", PlayerRole.BATTER, 44, 31, 95, 55, 84, 21.0),
+                p("indl_2", "Sachin Tendulkar", "IND", PlayerRole.BATTER, 10, 34, 99, 58, 88, 30.0),
+                p("indl_3", "Rahul Dravid", "IND", PlayerRole.BATTER, 19, 34, 95, 25, 92, 20.0),
+                p("indl_4", "Yuvraj Singh", "IND", PlayerRole.ALL_ROUNDER, 12, 29, 92, 76, 93, 22.0),
+                p("indl_5", "MS Dhoni", "IND", PlayerRole.WICKET_KEEPER, 7, 32, 93, 20, 97, 26.0, cap = true),
+                p("indl_6", "Suresh Raina", "IND", PlayerRole.ALL_ROUNDER, 3, 29, 88, 66, 96, 16.0),
+                p("indl_7", "Kapil Dev", "IND", PlayerRole.ALL_ROUNDER, 83, 30, 86, 92, 90, 24.0),
+                p("indl_8", "Harbhajan Singh", "IND", PlayerRole.SPIN_BOWLER, 3, 31, 56, 91, 83, 16.0),
+                p("indl_9", "Anil Kumble", "IND", PlayerRole.SPIN_BOWLER, 37, 34, 48, 96, 82, 21.0),
+                p("indl_10", "Zaheer Khan", "IND", PlayerRole.PACE_BOWLER, 34, 31, 42, 93, 82, 19.0),
+                p("indl_11", "Javagal Srinath", "IND", PlayerRole.PACE_BOWLER, 65, 32, 38, 90, 80, 15.0)
+            )
+        ),
+        TeamClub(
+            id = "atg_aus",
+            leagueId = LeagueId.LEGENDS,
+            name = "Australia Legends XI",
+            shortCode = "AUS-L",
+            homeGround = "Melbourne Cricket Ground",
+            city = "Melbourne",
+            titlesWon = 5,
+            jersey = JerseyKit(0xFFFACC15, 0xFF14532D, 0xFF15803D, 0xFF0F172A, JerseyPattern.CLASSIC_BAND, "INVINCIBLES"),
+            squad = listOf(
+                p("ausl_1", "Matthew Hayden", "AUS", PlayerRole.BATTER, 28, 33, 94, 25, 89, 20.0),
+                p("ausl_2", "Adam Gilchrist", "AUS", PlayerRole.WICKET_KEEPER, 18, 32, 94, 15, 95, 22.0),
+                p("ausl_3", "Ricky Ponting", "AUS", PlayerRole.BATTER, 14, 32, 97, 32, 95, 26.0, cap = true),
+                p("ausl_4", "Michael Clarke", "AUS", PlayerRole.BATTER, 23, 32, 91, 64, 91, 17.0),
+                p("ausl_5", "Andrew Symonds", "AUS", PlayerRole.ALL_ROUNDER, 63, 31, 88, 78, 96, 18.0),
+                p("ausl_6", "Shane Watson", "AUS", PlayerRole.ALL_ROUNDER, 33, 32, 90, 84, 86, 19.0),
+                p("ausl_7", "Michael Hussey", "AUS", PlayerRole.BATTER, 48, 34, 93, 36, 91, 19.0),
+                p("ausl_8", "Brett Lee", "AUS", PlayerRole.PACE_BOWLER, 58, 30, 52, 94, 88, 20.0),
+                p("ausl_9", "Mitchell Johnson", "AUS", PlayerRole.PACE_BOWLER, 25, 32, 62, 94, 84, 20.0),
+                p("ausl_10", "Shane Warne", "AUS", PlayerRole.SPIN_BOWLER, 23, 33, 56, 99, 86, 27.0),
+                p("ausl_11", "Glenn McGrath", "AUS", PlayerRole.PACE_BOWLER, 11, 33, 32, 98, 83, 24.0)
+            )
+        ),
+        TeamClub(
+            id = "atg_t20",
+            leagueId = LeagueId.LEGENDS,
+            name = "T20 Universe Icons",
+            shortCode = "T20-X",
+            homeGround = "Eden Gardens",
+            city = "Kolkata",
+            titlesWon = 3,
+            jersey = JerseyKit(0xFF7C3AED, 0xFF1E1B4B, 0xFFF5C451, 0xFFFDE047, JerseyPattern.LIGHTNING_V, "ICONS"),
+            squad = listOf(
+                p("t20x_1", "Chris Gayle", "WI", PlayerRole.BATTER, 333, 34, 96, 54, 82, 24.0),
+                p("t20x_2", "Brendon McCullum", "NZ", PlayerRole.WICKET_KEEPER, 42, 32, 92, 15, 93, 19.0),
+                p("t20x_3", "AB de Villiers", "SA", PlayerRole.BATTER, 17, 32, 98, 25, 96, 28.0, cap = true),
+                p("t20x_4", "Suresh Raina", "IND", PlayerRole.ALL_ROUNDER, 3, 29, 90, 68, 96, 17.0),
+                p("t20x_5", "Kieron Pollard", "WI", PlayerRole.ALL_ROUNDER, 55, 32, 91, 80, 92, 20.0),
+                p("t20x_6", "Andre Russell", "WI", PlayerRole.ALL_ROUNDER, 12, 31, 93, 88, 90, 22.0),
+                p("t20x_7", "Dwayne Bravo", "WI", PlayerRole.ALL_ROUNDER, 47, 33, 76, 92, 91, 19.0),
+                p("t20x_8", "Sunil Narine", "WI", PlayerRole.SPIN_BOWLER, 74, 32, 82, 95, 84, 21.0),
+                p("t20x_9", "Shane Warne", "AUS", PlayerRole.SPIN_BOWLER, 23, 35, 52, 97, 84, 23.0),
+                p("t20x_10", "Lasith Malinga", "SL", PlayerRole.PACE_BOWLER, 99, 32, 32, 97, 82, 25.0),
+                p("t20x_11", "Dale Steyn", "SA", PlayerRole.PACE_BOWLER, 8, 31, 36, 97, 85, 23.0)
+            )
         )
+
     )
 
     val superstarAuctionPool: List<Player> = listOf(

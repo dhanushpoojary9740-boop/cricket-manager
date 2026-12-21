@@ -67,7 +67,10 @@ class SaveRepository(context: Context) {
                     playerStamina = safeMatch.playerStamina ?: emptyMap(),
                     playerForm = safeMatch.playerForm ?: emptyMap()
                 ),
-                selectedFormat = safeFormat
+                selectedFormat = safeFormat,
+                customKits = loaded.customKits ?: emptyMap(),
+                customPlayerEdits = loaded.customPlayerEdits ?: emptyMap(),
+                teamRankings = loaded.teamRankings ?: emptyList()
             )
         }.getOrNull()
     }
