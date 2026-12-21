@@ -122,11 +122,16 @@ class SaveRepository(context: Context) {
     private fun <T : Any> nn(v: T?, fallback: T): T = v ?: fallback
     private fun <T : Any> nnList(list: List<T?>?): List<T> = list?.filterNotNull() ?: emptyList()
 
-    private fun <K : Any, V : Any> nnMap(map: Map<K?, V?>?): Map<K, V> {
+    @Suppress("UNCHECKED_CAST")
+    private fun <K : Any, V : Any> nnMap(map: Map<K, V>?): Map<K, V> {
         if (map == null) return emptyMap()
         val out = LinkedHashMap<K, V>()
-        for ((k, v) in map.entries) {
-            if (k != null && v != null) out[k] = v
+        for (entry in (map as Map<*, *>).entries) {
+            val k = entry.key
+            val v = entry.value
+            if (k != null && v != null) {
+                out[k as K] = v as V
+            }
         }
         return out
     }
