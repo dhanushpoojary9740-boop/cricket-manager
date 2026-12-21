@@ -81,15 +81,16 @@ fun MatchCenterScreen(
     val oppBowlers = MatchEngine.getOpponentBowlers(awayTeam)
 
     val isUserBatting = match.inningsMode == InningsMode.BATTING
-    val activeBatLineup = if (isUserBatting) userLineup else awayTeam.squad
-    val activeBowlLineup = if (isUserBatting) oppBowlers else userBowlers
+    val activeBatLineup = (if (isUserBatting) userLineup else awayTeam.squad).ifEmpty { homeTeam.squad }
+    val activeBowlLineup = (if (isUserBatting) oppBowlers else userBowlers).ifEmpty { awayTeam.squad }
 
-    val striker = activeBatLineup.getOrElse(match.strikerIndex) { activeBatLineup.first() }
-    val nonStriker = activeBatLineup.getOrElse(match.nonStrikerIndex) { activeBatLineup.first() }
+    val striker = activeBatLineup.getOrElse(match.strikerIndex.coerceAtLeast(0)) { activeBatLineup.first() }
+    val nonStriker = activeBatLineup.getOrElse(match.nonStrikerIndex.coerceAtLeast(0)) { activeBatLineup.first() }
+    val safeBowlerIdx = ((match.currentBowlerIndex % activeBowlLineup.size) + activeBowlLineup.size) % activeBowlLineup.size
     val currentBowler = if (isUserBatting) {
-        activeBowlLineup[match.currentBowlerIndex % activeBowlLineup.size]
+        activeBowlLineup[safeBowlerIdx]
     } else {
-        userBowlers.firstOrNull { it.id == match.selectedUserBowlerId } ?: userBowlers.first()
+        userBowlers.firstOrNull { it.id == match.selectedUserBowlerId } ?: activeBowlLineup.first()
     }
 
     val battingTeam = if (isUserBatting) homeTeam else awayTeam
