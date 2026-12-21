@@ -113,6 +113,8 @@ fun MatchCenterScreen(
     var showImpactSheet by remember { mutableStateOf(false) }
     var showAnalytics by remember { mutableStateOf(false) }
     var showDesignatedPicker by remember { mutableStateOf(false) }
+    var showConcussionSheet by remember { mutableStateOf(false) }
+    var selectedScorecardTab by remember { mutableStateOf(-1) }
 
     val latestState by rememberUpdatedState(state)
 
@@ -191,10 +193,13 @@ fun MatchCenterScreen(
                             else -> match.matchFormat.label
                         }
                         Text(
-                            text = "$formatBadge • INN ${match.inningsNumber} • ${tactics.weather.label.uppercase()}",
-                            color = StadiumPalette.BroadcastGold,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Black
+                            text = "$formatBadge • ${match.powerplayLabel} • ${tactics.weather.label.uppercase()}${if (match.stopClockWarnings > 0) " • SC:${match.stopClockWarnings}/2" else ""}",
+                            color = if (match.freeHitActive) StadiumPalette.LiveRed else StadiumPalette.BroadcastGold,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             MiniTogglePill(if (state.soundEnabled) "SFX" else "MUTE", state.soundEnabled) {
@@ -227,7 +232,12 @@ fun MatchCenterScreen(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Black
                             )
-                            Text("${match.pitch.label} • DRS ${tactics.reviewsLeftUser}", color = StadiumPalette.ElectricBlue, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "EXT ${match.extras.total} • B:${match.bouncersThisOver}/${match.maxBouncersPerOver} • DRS:${tactics.reviewsLeftUser}",
+                                color = if (match.freeHitActive) StadiumPalette.LiveRed else StadiumPalette.ElectricBlue,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
 
@@ -251,23 +261,39 @@ fun MatchCenterScreen(
             }
         }
 
-        // Pre-match Toss Decision
+        // Pre-match Real Coin / Bat Flip Toss + Bat/Bowl Election
         if (match.inningsNumber == 1 && match.ballsBowled == 0 && !match.isFinished) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(StadiumPalette.CardSurface).border(1.dp, StadiumPalette.BroadcastGold.copy(alpha = 0.45f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 7.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(StadiumPalette.CardSurface).border(1.dp, StadiumPalette.BroadcastGold.copy(alpha = 0.55f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = if (state.activeLeague == LeagueId.BBL) "BAT FLIP (${match.batFlipCall.uppercase()}):" else "TOSS CALL:",
-                        color = StadiumPalette.BroadcastGold,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Black
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ChoiceChip("BAT FIRST", match.userBattingFirst, StadiumPalette.StadiumEmerald) { onUpdate(MatchEngine.chooseTossDecision(state, true)) }
-                        ChoiceChip("BOWL FIRST", !match.userBattingFirst, StadiumPalette.ElectricBlue) { onUpdate(MatchEngine.chooseTossDecision(state, false)) }
+                    if (!match.tossCompleted) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(if (state.activeLeague == LeagueId.BBL) "BBL BAT FLIP:" else "COIN TOSS:", color = StadiumPalette.BroadcastGold, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (state.activeLeague == LeagueId.BBL) {
+                                    ChoiceChip("CALL HILLS", false, StadiumPalette.BroadcastGold) { onUpdate(MatchEngine.flipTossCoin(state, "Hills")) }
+                                    ChoiceChip("CALL FLATS", false, StadiumPalette.ElectricBlue) { onUpdate(MatchEngine.flipTossCoin(state, "Flats")) }
+                                } else {
+                                    ChoiceChip("HEADS", false, StadiumPalette.BroadcastGold) { onUpdate(MatchEngine.flipTossCoin(state, "Heads")) }
+                                    ChoiceChip("TAILS", false, StadiumPalette.ElectricBlue) { onUpdate(MatchEngine.flipTossCoin(state, "Tails")) }
+                                }
+                            }
+                        }
+                    } else {
+                        Text(match.tossResultText, color = StadiumPalette.NeonTurf, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("PLAY ORDER:", color = StadiumPalette.TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ChoiceChip("BAT FIRST", match.userBattingFirst, StadiumPalette.StadiumEmerald) { onUpdate(MatchEngine.chooseTossDecision(state, true)) }
+                            ChoiceChip("BOWL FIRST", !match.userBattingFirst, StadiumPalette.ElectricBlue) { onUpdate(MatchEngine.chooseTossDecision(state, false)) }
+                        }
                     }
                 }
             }
@@ -361,6 +387,45 @@ fun MatchCenterScreen(
             }
         }
 
+        // 2a-ii. Free Hit, BBL Power Surge & ODI 2->1 Ball Alerts
+        if (match.freeHitActive && !match.isFinished) {
+            item {
+                Text(
+                    text = "FREE HIT ACTIVE! Batter CANNOT be out bowled, caught, LBW or stumped (Run Out only)!",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF7F1D1D)).border(1.5.dp, StadiumPalette.BroadcastGold, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+        if (state.activeLeague == LeagueId.BBL && !match.matchFormat.isRedBall && !match.powerSurgeUsed && isUserBatting && match.ballsBowled >= 10 * 6 && !match.isFinished && !match.inningsBreakPending) {
+            item {
+                Button(
+                    onClick = { onUpdate(MatchEngine.activatePowerSurge(state)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))
+                ) {
+                    Text("ACTIVATE BBL 2-OVER POWER SURGE (MAX 2 OUTSIDE CIRCLE)", fontSize = 10.sp, fontWeight = FontWeight.Black)
+                }
+            }
+        }
+        if (match.maxOvers >= 50 && !match.odiOneBallSelected && match.ballsBowled >= 34 * 6 && !isUserBatting && !match.isFinished) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF172554)).border(1.dp, StadiumPalette.ElectricBlue, RoundedCornerShape(12.dp)).padding(10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("ODI OVR 35–50: PICK 1 BALL:", color = StadiumPalette.BroadcastGold, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ChoiceChip("HARDER (PACE)", false, StadiumPalette.ElectricBlue) { onUpdate(MatchEngine.selectOdiBall(state, "Harder Ball (Pace)")) }
+                        ChoiceChip("SOFTER (SPIN)", false, StadiumPalette.StadiumEmerald) { onUpdate(MatchEngine.selectOdiBall(state, "Softer Ball (Reverse/Spin)")) }
+                    }
+                }
+            }
+        }
+
         // 2b. LIVE DRS UMPIRE REVIEW BANNER (15s timer)
         val pendingDrs = tactics.pendingDrs
         if (pendingDrs != null) {
@@ -431,33 +496,52 @@ fun MatchCenterScreen(
                     }
                 }
 
-                // Hybrid Control Mode Toggle + Impact Player + Scorecard Bar
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ChoiceChip("CAPTAIN SIM", tactics.controlMode == ControlMode.CAPTAIN_SIM, StadiumPalette.ElectricBlue) {
-                        onUpdate(MatchEngine.setControlMode(state, ControlMode.CAPTAIN_SIM))
-                    }
-                    ChoiceChip(
-                        label = if (isClutchMoment) "CLUTCH! TAKE CTRL" else "CLUTCH METER",
-                        active = tactics.controlMode == ControlMode.CLUTCH,
-                        activeColor = StadiumPalette.BroadcastGold
-                    ) {
-                        onUpdate(MatchEngine.setControlMode(state, ControlMode.CLUTCH))
-                    }
-                    if (!tactics.impactSubUsedUser && !match.isFinished) {
-                        ChoiceChip("IMPACT SUB", showImpactSheet, StadiumPalette.StadiumEmerald) {
-                            showImpactSheet = !showImpactSheet
+                // Hybrid Control Mode Toggle + Impact Player + Concussion Sub + Graphs + Scorecard Bar
+                LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item {
+                        ChoiceChip("CAPTAIN SIM", tactics.controlMode == ControlMode.CAPTAIN_SIM, StadiumPalette.ElectricBlue) {
+                            onUpdate(MatchEngine.setControlMode(state, ControlMode.CAPTAIN_SIM))
                         }
                     }
-                    ChoiceChip("GRAPHS", showAnalytics, StadiumPalette.NeonTurf) {
-                        showAnalytics = !showAnalytics
+                    item {
+                        ChoiceChip(
+                            label = if (isClutchMoment) "CLUTCH! TAKE CTRL" else "CLUTCH METER",
+                            active = tactics.controlMode == ControlMode.CLUTCH,
+                            activeColor = StadiumPalette.BroadcastGold
+                        ) {
+                            onUpdate(MatchEngine.setControlMode(state, ControlMode.CLUTCH))
+                        }
+                    }
+                    if (!tactics.impactSubUsedUser && !match.isFinished && state.activeLeague == LeagueId.IPL) {
+                        item {
+                            ChoiceChip("IMPACT SUB", showImpactSheet, StadiumPalette.StadiumEmerald) {
+                                showImpactSheet = !showImpactSheet
+                            }
+                        }
+                    }
+                    if (!match.concussionSubUsed && !match.isFinished) {
+                        item {
+                            ChoiceChip("CONC SUB", showConcussionSheet, StadiumPalette.LiveRed) {
+                                showConcussionSheet = !showConcussionSheet
+                            }
+                        }
+                    }
+                    item {
+                        ChoiceChip("GRAPHS", showAnalytics, StadiumPalette.NeonTurf) {
+                            showAnalytics = !showAnalytics
+                        }
                     }
                     if (state.activeLeague == LeagueId.BBL && match.ballsBowled == 0 && !match.isFinished) {
-                        ChoiceChip("DES-BAT", showDesignatedPicker, Color(0xFFF97316)) {
-                            showDesignatedPicker = !showDesignatedPicker
+                        item {
+                            ChoiceChip("DES-BAT", showDesignatedPicker, Color(0xFFF97316)) {
+                                showDesignatedPicker = !showDesignatedPicker
+                            }
                         }
                     }
-                    ChoiceChip("CARD", showFullScorecard, Color(0xFFA855F7)) {
-                        showFullScorecard = !showFullScorecard
+                    item {
+                        ChoiceChip("CARD", showFullScorecard, Color(0xFFA855F7)) {
+                            showFullScorecard = !showFullScorecard
+                        }
                     }
                 }
 
@@ -526,9 +610,38 @@ fun MatchCenterScreen(
                     )
                 }
 
-                // Expandable Full Scorecard
+                if (showConcussionSheet && !match.concussionSubUsed) {
+                    val concCands = MatchEngine.getConcussionSubCandidates(state)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF28121A)).border(1.dp, StadiumPalette.LiveRed, RoundedCornerShape(12.dp)).padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text("ICC CONCUSSION REPLACEMENT (7-DAY STAND-DOWN)", color = StadiumPalette.LiveRed, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(concCands) { sub ->
+                                Column(
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(StadiumPalette.CardSurface).clickable {
+                                        onUpdate(MatchEngine.useConcussionSub(state, sub))
+                                        showConcussionSheet = false
+                                    }.padding(horizontal = 9.dp, vertical = 5.dp)
+                                ) {
+                                    Text(sub.name, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text("${sub.role.badge} • Like-for-like", color = StadiumPalette.BroadcastGold, fontSize = 8.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Expandable Full Scorecard (All Innings Archive + Extras + How Out + DNB + O-M-R-W-WD-NB)
                 if (showFullScorecard) {
-                    FullScorecardCard(match = match, battingCode = battingTeam.shortCode, bowlingCode = bowlingTeam.shortCode)
+                    FullScorecardCard(
+                        match = match,
+                        battingCode = battingTeam.shortCode,
+                        bowlingCode = bowlingTeam.shortCode,
+                        selectedArchiveIdx = selectedScorecardTab,
+                        onSelectArchive = { selectedScorecardTab = it }
+                    )
                 }
             }
         }
@@ -577,7 +690,13 @@ fun MatchCenterScreen(
                             modifier = Modifier.size(30.dp).clip(CircleShape).background(bg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(if (ball.isWicket) "W" else if (ball.runsScored == 0) "•" else "${ball.runsScored}", color = if (ball.runsScored == 6) Color(0xFF060A13) else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                            val pillLabel = when {
+                                ball.isWicket -> "W"
+                                ball.extraTag.isNotEmpty() -> if (ball.runsScored > 1) "${ball.extraTag}${ball.runsScored}" else ball.extraTag
+                                ball.runsScored == 0 -> "•"
+                                else -> "${ball.runsScored}"
+                            }
+                            Text(pillLabel, color = if (ball.runsScored == 6) Color(0xFF060A13) else Color.White, fontSize = if (pillLabel.length > 2) 8.sp else 10.sp, fontWeight = FontWeight.Black)
                         }
                     }
                 }
@@ -780,7 +899,7 @@ fun MatchCenterScreen(
                     Text(if (event.isWicket) "W" else "${event.runsScored}", color = if (accent == StadiumPalette.BorderSubtle) Color.White else accent, fontWeight = FontWeight.Black, fontSize = 14.sp)
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("OV ${event.overText} • ${event.deliveryLabel} • ${String.format(Locale.US, "%.1f", event.speedKmh)} km/h • ${event.timingLabel}", color = StadiumPalette.TextMuted, fontSize = 9.sp)
+                    Text("OV ${event.overText}${if (event.isFreeHitDelivery) " • FREE HIT" else ""}${if (event.extraTag.isNotEmpty()) " • ${event.extraTag}" else ""} • ${event.deliveryLabel} • ${String.format(Locale.US, "%.1f", event.speedKmh)} km/h", color = if (event.isFreeHitDelivery) StadiumPalette.LiveRed else StadiumPalette.TextMuted, fontSize = 9.sp)
                     Text(event.commentary, color = Color.White, fontSize = 12.sp)
                 }
             }
@@ -802,11 +921,19 @@ private fun BowlerSelectorAndLineGrid(
             items(userBowlers) { bwl ->
                 val picked = bwl.id == currentBowlerId
                 val stm = match.playerStamina[bwl.id] ?: 92
+                val ovBowled = (match.bowlerScorecard.firstOrNull { it.playerId == bwl.id }?.balls ?: 0) / 6
+                val allowed = MatchEngine.canBowlerBowlNow(match, bwl.id)
+                val quotaNote = when {
+                    bwl.id == match.lastOverBowlerId && match.ballsBowled % 6 == 0 && match.ballsBowled > 0 -> "LAST OV"
+                    ovBowled >= match.maxOversPerBowler -> "MAX"
+                    match.matchFormat.isRedBall -> "${ovBowled}ov"
+                    else -> "${ovBowled}/${match.maxOversPerBowler}ov"
+                }
                 Column(
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (picked) StadiumPalette.ElectricBlue.copy(alpha = 0.24f) else StadiumPalette.CardSurface).border(1.dp, if (picked) StadiumPalette.ElectricBlue else StadiumPalette.BorderSubtle, RoundedCornerShape(10.dp)).clickable { onUpdate(MatchEngine.selectUserBowler(state, bwl.id)) }.padding(horizontal = 9.dp, vertical = 5.dp)
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (picked) StadiumPalette.ElectricBlue.copy(alpha = 0.24f) else if (!allowed) Color(0xFF141822) else StadiumPalette.CardSurface).border(1.dp, if (picked) StadiumPalette.ElectricBlue else if (!allowed) Color(0xFF334155) else StadiumPalette.BorderSubtle, RoundedCornerShape(10.dp)).clickable(enabled = allowed) { onUpdate(MatchEngine.selectUserBowler(state, bwl.id)) }.padding(horizontal = 9.dp, vertical = 5.dp)
                 ) {
-                    Text(bwl.name.substringAfterLast(" "), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text("${bwl.role.badge} • STM $stm%", color = if (stm < 55) StadiumPalette.LiveRed else StadiumPalette.BroadcastGold, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                    Text(bwl.name.substringAfterLast(" "), color = if (allowed) Color.White else StadiumPalette.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("$quotaNote • STM $stm%", color = if (!allowed || stm < 55) StadiumPalette.LiveRed else StadiumPalette.BroadcastGold, fontSize = 8.sp, fontWeight = FontWeight.Black)
                 }
             }
         }
@@ -836,41 +963,81 @@ private fun BowlerSelectorAndLineGrid(
 }
 
 @Composable
-private fun FullScorecardCard(match: MatchState, battingCode: String, bowlingCode: String) {
+private fun FullScorecardCard(
+    match: MatchState,
+    battingCode: String,
+    bowlingCode: String,
+    selectedArchiveIdx: Int,
+    onSelectArchive: (Int) -> Unit
+) {
+    val archive = if (selectedArchiveIdx in match.inningsArchives.indices) match.inningsArchives[selectedArchiveIdx] else null
+    val viewBatCode = archive?.battingTeamCode ?: battingCode
+    val viewBowlCode = archive?.bowlingTeamCode ?: bowlingCode
+    val viewBatCard = archive?.battingCard ?: match.batterScorecard
+    val viewBowlCard = archive?.bowlingCard ?: match.bowlerScorecard
+    val viewExtras = archive?.extras ?: match.extras
+    val viewRuns = archive?.runs ?: match.runs
+    val viewWkts = archive?.wickets ?: match.wickets
+    val viewOv = archive?.oversText ?: match.oversDisplay
+    val viewDeclared = archive?.declared == true
+
+    val batted = viewBatCard.filter { it.balls > 0 || it.isOut }
+    val didNotBat = viewBatCard.filter { it.balls == 0 && !it.isOut }.map { it.playerName.substringAfterLast(" ") }
+
     Column(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(StadiumPalette.CardSurface).border(1.dp, StadiumPalette.BorderSubtle, RoundedCornerShape(14.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Text("$battingCode BATTING (INN ${match.inningsNumber})", color = StadiumPalette.BroadcastGold, fontSize = 10.sp, fontWeight = FontWeight.Black)
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Text("BATTER", color = StadiumPalette.TextMuted, fontSize = 10.sp, modifier = Modifier.weight(2.2f))
-            Text("R", color = StadiumPalette.TextMuted, fontSize = 10.sp, modifier = Modifier.weight(0.5f))
-            Text("B", color = StadiumPalette.TextMuted, fontSize = 10.sp, modifier = Modifier.weight(0.5f))
-            Text("4s", color = StadiumPalette.TextMuted, fontSize = 10.sp, modifier = Modifier.weight(0.5f))
-            Text("6s", color = StadiumPalette.TextMuted, fontSize = 10.sp, modifier = Modifier.weight(0.5f))
-            Text("SR", color = StadiumPalette.TextMuted, fontSize = 10.sp, modifier = Modifier.weight(0.8f))
-        }
-        HorizontalDivider(color = StadiumPalette.BorderSubtle)
-        match.batterScorecard.filter { it.balls > 0 || it.isOut }.take(12).forEach { b ->
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text(b.playerName + if (!b.isOut) "*" else "", color = if (b.isOut) StadiumPalette.TextMuted else Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(2.2f))
-                Text("${b.runs}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.5f))
-                Text("${b.balls}", color = StadiumPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.weight(0.5f))
-                Text("${b.fours}", color = StadiumPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.weight(0.5f))
-                Text("${b.sixes}", color = StadiumPalette.BroadcastGold, fontSize = 11.sp, modifier = Modifier.weight(0.5f))
-                Text(String.format(Locale.US, "%.0f", b.strikeRate), color = StadiumPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.weight(0.8f))
+        if (match.inningsArchives.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item {
+                    ChoiceChip("LIVE", selectedArchiveIdx == -1, StadiumPalette.NeonTurf) { onSelectArchive(-1) }
+                }
+                items(match.inningsArchives.size) { idx ->
+                    val ar = match.inningsArchives[idx]
+                    ChoiceChip("INN ${ar.inningsNumber} (${ar.battingTeamCode})", selectedArchiveIdx == idx, StadiumPalette.BroadcastGold) { onSelectArchive(idx) }
+                }
             }
         }
+        Text("$viewBatCode BATTING — $viewRuns/$viewWkts${if (viewDeclared) "d" else ""} ($viewOv ov)", color = StadiumPalette.BroadcastGold, fontSize = 10.sp, fontWeight = FontWeight.Black)
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Text("BATTER", color = StadiumPalette.TextMuted, fontSize = 9.sp, modifier = Modifier.weight(2.4f))
+            Text("R", color = StadiumPalette.TextMuted, fontSize = 9.sp, modifier = Modifier.weight(0.45f))
+            Text("B", color = StadiumPalette.TextMuted, fontSize = 9.sp, modifier = Modifier.weight(0.45f))
+            Text("4s", color = StadiumPalette.TextMuted, fontSize = 9.sp, modifier = Modifier.weight(0.4f))
+            Text("6s", color = StadiumPalette.TextMuted, fontSize = 9.sp, modifier = Modifier.weight(0.4f))
+            Text("SR", color = StadiumPalette.TextMuted, fontSize = 9.sp, modifier = Modifier.weight(0.75f))
+        }
+        HorizontalDivider(color = StadiumPalette.BorderSubtle)
+        batted.take(12).forEach { b ->
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text(b.playerName + if (!b.isOut) "*" else "", color = if (b.isOut) StadiumPalette.TextMuted else Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(2.4f))
+                    Text("${b.runs}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.45f))
+                    Text("${b.balls}", color = StadiumPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.weight(0.45f))
+                    Text("${b.fours}", color = StadiumPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.weight(0.4f))
+                    Text("${b.sixes}", color = StadiumPalette.BroadcastGold, fontSize = 11.sp, modifier = Modifier.weight(0.4f))
+                    Text(String.format(Locale.US, "%.0f", b.strikeRate), color = StadiumPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.weight(0.75f))
+                }
+                Text(
+                    text = if (b.isOut) b.howOut.ifEmpty { "out" } else "not out",
+                    color = StadiumPalette.TextMuted,
+                    fontSize = 8.sp
+                )
+            }
+        }
+        Text("Extras: ${viewExtras.displayLine}", color = StadiumPalette.ElectricBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        if (didNotBat.isNotEmpty()) {
+            Text("Did Not Bat: ${didNotBat.joinToString(", ")}", color = StadiumPalette.TextMuted, fontSize = 9.sp)
+        }
         Spacer(modifier = Modifier.height(5.dp))
-        Text("$bowlingCode BOWLING (O-M-R-W)", color = StadiumPalette.ElectricBlue, fontSize = 10.sp, fontWeight = FontWeight.Black)
-        match.bowlerScorecard.filter { it.balls > 0 }.forEach { bw ->
+        Text("$viewBowlCode BOWLING (O-M-R-W-EC • WD/NB)", color = StadiumPalette.ElectricBlue, fontSize = 9.sp, fontWeight = FontWeight.Black)
+        viewBowlCard.filter { it.balls > 0 || it.wides > 0 || it.noBalls > 0 }.forEach { bw ->
             Row(modifier = Modifier.fillMaxWidth()) {
-                Text(bw.playerName, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(2.2f))
-                Text(bw.oversText, color = StadiumPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.weight(0.6f))
-                Text("${bw.maidens}", color = StadiumPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.weight(0.45f))
-                Text("${bw.runsConceded}", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(0.55f))
-                Text("${bw.wickets}", color = StadiumPalette.BroadcastGold, fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(0.5f))
-                Text(bw.economyText, color = StadiumPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.weight(0.8f))
+                Text(bw.playerName, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(2.0f))
+                Text("${bw.oversText}-${bw.maidens}-${bw.runsConceded}-${bw.wickets}", color = StadiumPalette.BroadcastGold, fontSize = 10.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1.4f))
+                Text("E:${bw.economyText}", color = StadiumPalette.TextMuted, fontSize = 9.sp, modifier = Modifier.weight(0.8f))
+                Text("${bw.wides}w/${bw.noBalls}nb", color = StadiumPalette.TextMuted, fontSize = 8.sp, modifier = Modifier.weight(0.85f))
             }
         }
     }

@@ -183,7 +183,7 @@ fun TournamentScreen(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StadiumPalette.CardSurface).border(1.dp, StadiumPalette.BorderSubtle, RoundedCornerShape(16.dp)).padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("${state.activeLeague.seasonLabel} POINTS TABLE", color = StadiumPalette.BroadcastGold, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                        Text("${state.activeLeague.seasonLabel} TABLE (${if (state.activeLeague == LeagueId.SA20) "4W + 1BP >=1.25x RR" else "2W / 1T"})", color = StadiumPalette.BroadcastGold, fontSize = 10.sp, fontWeight = FontWeight.Black)
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Text("#", color = StadiumPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.weight(0.4f))
                             Text("TEAM", color = StadiumPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.weight(2.0f))
@@ -191,6 +191,7 @@ fun TournamentScreen(
                             Text("W", color = StadiumPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.weight(0.45f))
                             Text("L", color = StadiumPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.weight(0.45f))
                             Text("NRR", color = StadiumPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.weight(0.95f))
+                            if (state.activeLeague == LeagueId.SA20) Text("BP", color = StadiumPalette.NeonTurf, fontSize = 10.sp, modifier = Modifier.weight(0.45f))
                             Text("PTS", color = StadiumPalette.BroadcastGold, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.55f))
                         }
                         HorizontalDivider(color = StadiumPalette.BorderSubtle)
@@ -205,6 +206,7 @@ fun TournamentScreen(
                                 Text("${row.won}", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(0.45f))
                                 Text("${row.lost}", color = StadiumPalette.TextMuted, fontSize = 12.sp, modifier = Modifier.weight(0.45f))
                                 Text(String.format(Locale.US, "%+.2f", row.netRunRate), color = StadiumPalette.TextMuted, fontSize = 11.sp, modifier = Modifier.weight(0.95f))
+                                if (state.activeLeague == LeagueId.SA20) Text("${row.bonusPoints}", color = StadiumPalette.NeonTurf, fontSize = 11.sp, modifier = Modifier.weight(0.45f))
                                 Text("${row.points}", color = StadiumPalette.BroadcastGold, fontSize = 12.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(0.55f))
                             }
                             if (idx == 3 && state.standings.size > 4) {

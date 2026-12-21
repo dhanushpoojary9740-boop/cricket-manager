@@ -149,11 +149,27 @@ fun FranchiseAuctionScreen(
                         }
                         if (state.activeLeague == LeagueId.IPL) {
                             Text(
-                                text = "IPL Rule Active: Overseas salary capped at ₹18 Cr — surplus above ₹18 Cr goes to BCCI Player Welfare Fund.",
+                                text = "IPL 2027 Rule: Overseas salary capped at ₹18 Cr (surplus -> Welfare Fund) • Max 4 Overseas in XI.",
                                 color = StadiumPalette.ElectricBlue,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = if (!auc.isMiniAuctionNoRtm) "MEGA (RTM ON)" else "Mega (RTM)",
+                                    color = if (!auc.isMiniAuctionNoRtm) Color(0xFF060A13) else Color.White,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Black,
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (!auc.isMiniAuctionNoRtm) StadiumPalette.BroadcastGold else StadiumPalette.CardElevated).clickable { onUpdate(MatchEngine.toggleMiniAuctionMode(state, false)) }.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                                Text(
+                                    text = if (auc.isMiniAuctionNoRtm) "MINI 2027 (NO RTM)" else "Mini (No RTM)",
+                                    color = if (auc.isMiniAuctionNoRtm) Color(0xFF060A13) else Color.White,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Black,
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (auc.isMiniAuctionNoRtm) StadiumPalette.ElectricBlue else StadiumPalette.CardElevated).clickable { onUpdate(MatchEngine.toggleMiniAuctionMode(state, true)) }.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                         val activeLot = auc.currentPlayer
                         if (activeLot != null && auc.isActive) {
