@@ -52,11 +52,13 @@ import com.cricketmanager.model.FieldPreset
 import com.cricketmanager.model.FormState
 import com.cricketmanager.model.GameState
 import com.cricketmanager.model.InningsMode
+import com.cricketmanager.model.LeagueId
 import com.cricketmanager.model.MatchState
 import com.cricketmanager.model.ShotAggression
 import com.cricketmanager.model.ShotDirection
 import com.cricketmanager.ui.components.CricketJerseyView
 import com.cricketmanager.ui.components.LivePitchArena
+import com.cricketmanager.ui.components.MatchAnalyticsPanel
 import com.cricketmanager.ui.components.TimingMeterBar
 import com.cricketmanager.ui.theme.StadiumPalette
 import kotlinx.coroutines.delay
@@ -109,6 +111,8 @@ fun MatchCenterScreen(
     var selectedDelivery by remember { mutableStateOf(DeliveryType.GOOD_LENGTH) }
     var showFullScorecard by remember { mutableStateOf(false) }
     var showImpactSheet by remember { mutableStateOf(false) }
+    var showAnalytics by remember { mutableStateOf(false) }
+    var showDesignatedPicker by remember { mutableStateOf(false) }
 
     val latestState by rememberUpdatedState(state)
 
@@ -180,10 +184,11 @@ fun MatchCenterScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val formatBadge = if (match.matchFormat.isRedBall) {
-                            "TEST D${tactics.testDay} S${tactics.testSession}"
-                        } else {
-                            match.matchFormat.label
+                        val formatBadge = when {
+                            match.isSuperOver -> "SUPER OVER R${match.superOverRound}"
+                            match.matchFormat.isRedBall -> "TEST D${tactics.testDay} S${tactics.testSession}"
+                            match.dlsApplied -> "${match.matchFormat.label} (DLS)"
+                            else -> match.matchFormat.label
                         }
                         Text(
                             text = "$formatBadge • INN ${match.inningsNumber} • ${tactics.weather.label.uppercase()}",
@@ -239,8 +244,8 @@ fun MatchCenterScreen(
                     LinearProgressIndicator(
                         progress = { winProb },
                         modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
-                        color = Color(homeTeam.jersey.primaryHex),
-                        trackColor = Color(awayTeam.jersey.primaryHex).copy(alpha = 0.65f)
+                        color = Color(MatchEngine.resolveTeamKit(state, homeTeam.id).primaryHex),
+                        trackColor = Color(MatchEngine.resolveTeamKit(state, awayTeam.id).primaryHex).copy(alpha = 0.65f)
                     )
                 }
             }
@@ -254,7 +259,12 @@ fun MatchCenterScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("TOSS CALL:", color = StadiumPalette.BroadcastGold, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    Text(
+                        text = if (state.activeLeague == LeagueId.BBL) "BAT FLIP (${match.batFlipCall.uppercase()}):" else "TOSS CALL:",
+                        color = StadiumPalette.BroadcastGold,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ChoiceChip("BAT FIRST", match.userBattingFirst, StadiumPalette.StadiumEmerald) { onUpdate(MatchEngine.chooseTossDecision(state, true)) }
                         ChoiceChip("BOWL FIRST", !match.userBattingFirst, StadiumPalette.ElectricBlue) { onUpdate(MatchEngine.chooseTossDecision(state, false)) }
@@ -273,6 +283,7 @@ fun MatchCenterScreen(
                 fieldPreset = tactics.fieldPreset,
                 weather = tactics.weather,
                 pitchWear = tactics.pitchWear,
+                rainActive = match.rainInterrupted,
                 pendingDrs = tactics.pendingDrs,
                 drsOverlayActive = tactics.drsOverlayActive,
                 lastDrsVerdict = tactics.lastDrsVerdict,
@@ -281,6 +292,73 @@ fun MatchCenterScreen(
                 stadiumLabel = match.stadiumName,
                 activeRefreshHz = activeRefreshHz
             )
+        }
+
+        // 2a. Rain/DLS, Over-Rate Penalty & 4-Innings Test Score Strip
+        if (match.rainInterrupted && match.rainSummary.isNotEmpty()) {
+            item {
+                Text(
+                    text = "🌧️ ${match.rainSummary}",
+                    color = StadiumPalette.ElectricBlue,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF0A243B)).border(1.dp, StadiumPalette.ElectricBlue, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 7.dp)
+                )
+            }
+        }
+        if (match.overRatePenaltyActive) {
+            item {
+                Text(
+                    text = "⏱ BBL 16 OVER-RATE PENALTY ACTIVE • Max 2 fielders outside 30-yd circle",
+                    color = StadiumPalette.LiveRed,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF2B0E14)).border(1.dp, StadiumPalette.LiveRed, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+        if (match.matchFormat.isRedBall && match.testInningsHistory.isNotEmpty()) {
+            item {
+                val curUserTot = match.testUserTotal + if (isUserBatting) match.runs else 0
+                val curOppTot = match.testOppTotal + if (!isUserBatting) match.runs else 0
+                val diff = curUserTot - curOppTot
+                val leadTxt = if (diff >= 0) "${homeTeam.shortCode} lead by $diff" else "${homeTeam.shortCode} trail by ${-diff}"
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(StadiumPalette.CardSurface).border(1.dp, StadiumPalette.BroadcastGold.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text("TEST MATCH SUMMARY • $leadTxt", color = StadiumPalette.BroadcastGold, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(match.testInningsHistory) { inn ->
+                            Text(
+                                text = "Inn ${inn.inningsNumber}: ${inn.battingCode} ${inn.runs}/${inn.wickets}${if (inn.declared) "d" else ""}",
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Super Over Shootout Banner
+        if (match.superOverPending) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF2E1A06)).border(2.dp, StadiumPalette.BroadcastGold, RoundedCornerShape(16.dp)).padding(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("MATCH TIED — PLAYABLE SUPER OVER!", color = StadiumPalette.BroadcastGold, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                    Text("6 Balls • 2 Wickets Max • Winner Takes All", color = Color.White, fontSize = 11.sp)
+                    Button(
+                        onClick = { onUpdate(MatchEngine.startSuperOver(state)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = StadiumPalette.BroadcastGold, contentColor = Color(0xFF060A13))
+                    ) { Text("LAUNCH SUPER OVER!", fontWeight = FontWeight.Black) }
+                }
+            }
         }
 
         // 2b. LIVE DRS UMPIRE REVIEW BANNER (15s timer)
@@ -370,6 +448,14 @@ fun MatchCenterScreen(
                             showImpactSheet = !showImpactSheet
                         }
                     }
+                    ChoiceChip("GRAPHS", showAnalytics, StadiumPalette.NeonTurf) {
+                        showAnalytics = !showAnalytics
+                    }
+                    if (state.activeLeague == LeagueId.BBL && match.ballsBowled == 0 && !match.isFinished) {
+                        ChoiceChip("DES-BAT", showDesignatedPicker, Color(0xFFF97316)) {
+                            showDesignatedPicker = !showDesignatedPicker
+                        }
+                    }
                     ChoiceChip("CARD", showFullScorecard, Color(0xFFA855F7)) {
                         showFullScorecard = !showFullScorecard
                     }
@@ -397,6 +483,47 @@ fun MatchCenterScreen(
                             }
                         }
                     }
+                }
+
+                if (showDesignatedPicker && state.activeLeague == LeagueId.BBL) {
+                    val squad = MatchEngine.activeBattingOrder(state)
+                    val batPick = squad.firstOrNull { it.role.badge == "BAT" } ?: squad.first()
+                    val fldPick = squad.lastOrNull { it.id != batPick.id && it.bowling < 65 } ?: squad.last()
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(StadiumPalette.CardElevated).border(1.dp, Color(0xFFF97316), RoundedCornerShape(12.dp)).padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text("BBL 16 DESIGNATED BATTER & FIELDER", color = Color(0xFFFB923C), fontSize = 10.sp, fontWeight = FontWeight.Black)
+                        Text("Tap a player to lock as Designated Batter (bats only; ${fldPick.name.substringAfterLast(" ")} fields):", color = StadiumPalette.TextMuted, fontSize = 10.sp)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(squad.take(6)) { pl ->
+                                val active = match.designatedBatterId == pl.id
+                                Text(
+                                    text = pl.name.substringAfterLast(" "),
+                                    color = if (active) Color(0xFF060A13) else Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Black,
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (active) Color(0xFFF97316) else StadiumPalette.CardSurface).clickable {
+                                        onUpdate(MatchEngine.assignDesignatedBatter(state, pl.id, fldPick.id))
+                                        showDesignatedPicker = false
+                                    }.padding(horizontal = 9.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (showAnalytics) {
+                    MatchAnalyticsPanel(
+                        overHistoryInn1 = match.overHistoryInn1,
+                        overHistoryInn2 = match.overHistoryInn2,
+                        currentInningsOvers = if (match.inningsNumber == 1) match.overHistoryInn1 else match.overHistoryInn2,
+                        partnershipRuns = match.currentPartnershipRuns,
+                        partnershipBalls = match.currentPartnershipBalls,
+                        fallOfWickets = match.fallOfWickets,
+                        homeColor = Color(MatchEngine.resolveTeamKit(state, homeTeam.id).primaryHex),
+                        awayColor = Color(MatchEngine.resolveTeamKit(state, awayTeam.id).primaryHex)
+                    )
                 }
 
                 // Expandable Full Scorecard
@@ -466,14 +593,24 @@ fun MatchCenterScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("END OF 1ST INNINGS", color = StadiumPalette.BroadcastGold, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        Text(if (match.matchFormat.isRedBall) "END OF TEST INNINGS ${match.inningsNumber}" else "END OF 1ST INNINGS", color = StadiumPalette.BroadcastGold, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        if (match.followOnAvailable) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { onUpdate(MatchEngine.enforceFollowOn(state, true)) }, modifier = Modifier.weight(1f)) {
+                                    Text("ENFORCE FOLLOW-ON", color = StadiumPalette.BroadcastGold, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                                }
+                                OutlinedButton(onClick = { onUpdate(MatchEngine.enforceFollowOn(state, false)) }, modifier = Modifier.weight(1f)) {
+                                    Text("BAT AGAIN", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                         Text("${battingTeam.shortCode} ${match.runs}/${match.wickets} (${match.oversDisplay} ov)", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black)
                         Button(
                             onClick = { onUpdate(MatchEngine.startSecondInnings(state)) },
                             modifier = Modifier.fillMaxWidth().height(46.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = StadiumPalette.BroadcastGold, contentColor = Color(0xFF060A13))
                         ) {
-                            Text("START 2ND INNINGS", fontWeight = FontWeight.Black)
+                            Text("START INNINGS ${match.inningsNumber + 1}", fontWeight = FontWeight.Black)
                         }
                     }
                 }
@@ -506,7 +643,7 @@ fun MatchCenterScreen(
                     }
                 }
 
-                pendingDrs != null -> { /* Pause controls while DRS prompt is up */ }
+                pendingDrs != null || match.superOverPending -> { /* Pause controls during DRS / Super Over prompt */ }
 
                 tactics.controlMode == ControlMode.CAPTAIN_SIM -> {
                     Column(
@@ -535,7 +672,7 @@ fun MatchCenterScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = StadiumPalette.CardElevated)
                             ) { Text("SIM INNINGS", color = StadiumPalette.BroadcastGold, fontWeight = FontWeight.Black, fontSize = 12.sp) }
                         }
-                        if (match.matchFormat.isRedBall && match.inningsNumber == 1 && isUserBatting && match.ballsBowled >= 12) {
+                        if (match.matchFormat.isRedBall && match.inningsNumber in listOf(1, 3) && isUserBatting && match.ballsBowled >= 12) {
                             OutlinedButton(onClick = { onUpdate(MatchEngine.declareTestInnings(state)) }, modifier = Modifier.fillMaxWidth()) {
                                 Text("DECLARE TEST INNINGS", color = StadiumPalette.BroadcastGold, fontSize = 11.sp, fontWeight = FontWeight.Black)
                             }
@@ -580,7 +717,7 @@ fun MatchCenterScreen(
                             enabled = true,
                             onTrigger = { pos -> dispatchState(MatchEngine.playUserBattingBall(state, selectedAggression, selectedDirection, pos)) }
                         )
-                        if (match.matchFormat.isRedBall && match.inningsNumber == 1 && match.ballsBowled >= 12) {
+                        if (match.matchFormat.isRedBall && match.inningsNumber in listOf(1, 3) && match.ballsBowled >= 12) {
                             OutlinedButton(onClick = { onUpdate(MatchEngine.declareTestInnings(state)) }, modifier = Modifier.fillMaxWidth()) {
                                 Text("DECLARE TEST INNINGS", color = StadiumPalette.BroadcastGold, fontSize = 11.sp, fontWeight = FontWeight.Black)
                             }
@@ -600,6 +737,14 @@ fun MatchCenterScreen(
                                 ) {
                                     Text(del.label, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1)
                                 }
+                            }
+                        }
+                        if (match.matchFormat.isRedBall && !match.secondNewBallTaken && match.ballsBowled >= 80 * 6) {
+                            OutlinedButton(
+                                onClick = { onUpdate(MatchEngine.takeSecondNewBall(state)) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("TAKE 2ND NEW BALL (+6 PACE SWING)", color = StadiumPalette.BroadcastGold, fontSize = 10.sp, fontWeight = FontWeight.Black)
                             }
                         }
                         TimingMeterBar(

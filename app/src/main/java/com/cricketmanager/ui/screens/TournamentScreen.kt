@@ -90,7 +90,7 @@ fun TournamentScreen(
         // Sub-Tab Switcher
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Fix", "Table", "Caps", "Ranks", "Teams").forEachIndexed { idx, label ->
+                listOf("Fix", "Tbl", "Cap", "Rnk", "Rec", "XI").forEachIndexed { idx, label ->
                     val active = subTab == idx
                     Box(
                         modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (active) StadiumPalette.BroadcastGold else StadiumPalette.CardSurface).border(1.dp, if (active) StadiumPalette.BroadcastGold else StadiumPalette.BorderSubtle, RoundedCornerShape(10.dp)).clickable { subTab = idx }.padding(vertical = 8.dp),
@@ -283,6 +283,64 @@ fun TournamentScreen(
                 }
                 item {
                     RankBox("TOP ALL-ROUNDERS", arRanks, Color(0xFFC084FC))
+                }
+            }
+
+            4 -> {
+                val rec = state.records
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StadiumPalette.CardSurface).border(1.2.dp, StadiumPalette.BroadcastGold.copy(alpha = 0.7f), RoundedCornerShape(16.dp)).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text("ALL-TIME RECORDS BOOK", color = StadiumPalette.BroadcastGold, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        Text("Highest Team Total: ${rec.highestTotalScore} (${rec.highestTotalTeam}, ${rec.highestTotalSeason})", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (rec.fastestFiftyBalls < 999) "Fastest 50: ${rec.fastestFiftyBalls} balls (${rec.fastestFiftyHolder})" else "Fastest 50: Not set yet",
+                            color = StadiumPalette.NeonTurf,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (rec.bestBowlingWkts > 0) "Best Bowling: ${rec.bestBowlingWkts}/${rec.bestBowlingRuns} (${rec.bestBowlingHolder})" else "Best Bowling: Not set yet",
+                            color = StadiumPalette.ElectricBlue,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StadiumPalette.CardSurface).border(1.dp, StadiumPalette.BorderSubtle, RoundedCornerShape(16.dp)).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("HEAD-TO-HEAD RIVALRIES", color = StadiumPalette.ElectricBlue, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                        if (rec.headToHead.isEmpty()) {
+                            Text("Complete matches to build your rivalry ledger!", color = StadiumPalette.TextMuted, fontSize = 11.sp)
+                        } else {
+                            rec.headToHead.forEach { h ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("vs ${h.opponentCode}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("P:${h.played}  W:${h.won}  L:${h.lost}", color = StadiumPalette.BroadcastGold, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StadiumPalette.CardSurface).border(1.dp, Color(0xFFA855F7).copy(alpha = 0.6f), RoundedCornerShape(16.dp)).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("CHAMPIONS HALL OF FAME", color = Color(0xFFC084FC), fontSize = 11.sp, fontWeight = FontWeight.Black)
+                        if (rec.hallOfFame.isEmpty()) {
+                            Text("Win a Grand Final to etch your club into history!", color = StadiumPalette.TextMuted, fontSize = 11.sp)
+                        } else {
+                            rec.hallOfFame.forEach { hof ->
+                                Text("S${hof.season} ${hof.leagueLabel}: ${hof.championName} | 🧢 ${hof.orangeCap} | 🎯 ${hof.purpleCap}", color = Color.White, fontSize = 10.sp)
+                            }
+                        }
+                    }
                 }
             }
 

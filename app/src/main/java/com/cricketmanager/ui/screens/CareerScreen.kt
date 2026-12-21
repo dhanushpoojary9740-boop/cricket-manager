@@ -123,6 +123,23 @@ fun CareerScreen(
             }
         }
 
+        if (state.retiredPlayersLog.isNotEmpty() || state.business.activeMentorName.isNotEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StadiumPalette.CardSurface).border(1.dp, StadiumPalette.BorderSubtle, RoundedCornerShape(16.dp)).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text("CLUB MENTOR & ALUMNI", color = StadiumPalette.BroadcastGold, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    if (state.business.activeMentorName.isNotEmpty()) {
+                        Text("Active Mentor: ${state.business.activeMentorName} (+${state.business.mentorBatBoost} BAT / +${state.business.mentorBwlBoost} BWL)", color = StadiumPalette.NeonTurf, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    state.retiredPlayersLog.take(4).forEach { r ->
+                        Text("• $r", color = StadiumPalette.TextMuted, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+
         // Skill Attribute Bars & High-Performance Training
         item {
             Column(
