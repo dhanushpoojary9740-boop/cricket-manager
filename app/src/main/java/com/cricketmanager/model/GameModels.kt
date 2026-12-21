@@ -1,5 +1,7 @@
 package com.cricketmanager.model
 
+import java.util.Locale
+
 enum class LeagueId(
     val shortName: String,
     val fullName: String,
@@ -91,8 +93,57 @@ enum class ShotAggression(
     val dotReduction: Double
 ) {
     DEFENSIVE("Calm", "Rotate strike", 0.55, 0.45, 0.85),
-    BALANCED("Timed", "Find the gaps", 1.05, 0.95, 1.0),
+    BALANCED("Timed", "Find gaps", 1.05, 0.95, 1.0),
     ATTACKING("Loft", "Clear ropes", 1.65, 1.75, 1.15)
+}
+
+enum class ShotDirection(
+    val label: String,
+    val angleMinDeg: Float,
+    val angleMaxDeg: Float
+) {
+    OFF_SIDE("Off Side", 165f, 248f),
+    STRAIGHT("Straight", 252f, 288f),
+    LEG_SIDE("Leg Side", 292f, 375f)
+}
+
+enum class TimingGrade(
+    val label: String,
+    val boundaryMultiplier: Double,
+    val wicketMultiplier: Double
+) {
+    PERFECT("PERFECT MIDDLE!", 1.55, 0.35),
+    GOOD("GOOD TIMING", 1.15, 0.80),
+    EARLY_LATE("MISTIMED", 0.70, 1.55),
+    EDGE("THICK EDGE!", 0.45, 2.30)
+}
+
+enum class DeliveryType(
+    val label: String,
+    val subLabel: String,
+    val speedDelta: Float,
+    val swingFactor: Float,
+    val wicketBoost: Double,
+    val boundaryRisk: Double,
+    val pitchLengthRatio: Float
+) {
+    YORKER("Yorker", "Toe-crusher", 4.5f, 0.25f, 1.35, 0.82, 0.88f),
+    GOOD_LENGTH("Good Len", "Top of off", 1.0f, 0.65f, 1.15, 0.88, 0.62f),
+    BOUNCER("Bouncer", "Short & sharp", 5.5f, 0.20f, 1.25, 1.32, 0.36f),
+    SLOWER_GOOGLY("Slower/Spin", "Deception", -14.0f, 1.35f, 1.30, 1.12, 0.66f)
+}
+
+enum class InningsMode {
+    BATTING,
+    BOWLING
+}
+
+enum class PlayoffStage(val label: String) {
+    LEAGUE("League Stage"),
+    QUALIFIER_1("Qualifier 1"),
+    ELIMINATOR("Eliminator"),
+    QUALIFIER_2("Qualifier 2"),
+    FINAL("GRAND FINAL")
 }
 
 data class Player(
@@ -145,6 +196,17 @@ data class WagonShot(
     val isWicket: Boolean
 )
 
+data class HawkEyeDelivery(
+    val pitchXNorm: Float,       // -1f (leg/off) .. +1f
+    val pitchYNorm: Float,       // 0.25f (short) .. 0.92f (yorker)
+    val swingOffsetNorm: Float,  // lateral deviation after bounce
+    val isWicket: Boolean,
+    val runs: Int,
+    val deliveryLabel: String,
+    val speedKmh: Float,
+    val impactNote: String
+)
+
 data class BallEvent(
     val id: Long,
     val overText: String,
@@ -156,7 +218,13 @@ data class BallEvent(
     val speedKmh: Float,
     val shotAngleDeg: Float,
     val shotDistance: Float,
-    val commentary: String
+    val commentary: String,
+    val deliveryLabel: String = "Good Len",
+    val timingLabel: String = "Timed",
+    val pitchXNorm: Float = 0f,
+    val pitchYNorm: Float = 0.64f,
+    val swingOffsetNorm: Float = 0.18f,
+    val isUserBatting: Boolean = true
 )
 
 data class BatterMatchStats(
@@ -167,7 +235,25 @@ data class BatterMatchStats(
     val fours: Int = 0,
     val sixes: Int = 0,
     val isOut: Boolean = false
-)
+) {
+    val strikeRate: Double
+        get() = if (balls == 0) 0.0 else (runs * 100.0) / balls
+}
+
+data class BowlerMatchStats(
+    val playerId: String,
+    val playerName: String,
+    val balls: Int = 0,
+    val runsConceded: Int = 0,
+    val wickets: Int = 0,
+    val maidens: Int = 0
+) {
+    val oversText: String
+        get() = "${balls / 6}.${balls % 6}"
+
+    val economyText: String
+        get() = if (balls == 0) "0.0" else String.format(Locale.US, "%.1f", runsConceded / (balls / 6.0))
+}
 
 data class StandingRow(
     val teamId: String,
@@ -180,6 +266,48 @@ data class StandingRow(
     val netRunRate: Double = 0.0
 )
 
+data class SeasonPlayerStat(
+    val playerId: String,
+    val playerName: String,
+    val teamShortCode: String,
+    val runs: Int = 0,
+    val balls: Int = 0,
+    val wickets: Int = 0,
+    val runsConceded: Int = 0,
+    val ballsBowled: Int = 0
+) {
+    val strikeRate: Double
+        get() = if (balls == 0) 0.0 else (runs * 100.0) / balls
+
+    val economy: Double
+        get() = if (ballsBowled == 0) 0.0 else runsConceded / (ballsBowled / 6.0)
+}
+
+data class SeasonFixture(
+    val id: String,
+    val roundNumber: Int,
+    val stage: PlayoffStage,
+    val homeTeamId: String,
+    val awayTeamId: String,
+    val isCompleted: Boolean = false,
+    val summary: String = "",
+    val winnerTeamId: String = ""
+)
+
+data class LiveAuctionState(
+    val isActive: Boolean = false,
+    val currentPlayer: Player? = null,
+    val currentBidCrores: Double = 0.0,
+    val highestBidderTeamId: String = "",
+    val highestBidderCode: String = "",
+    val rtmCardsLeft: Int = 2,
+    val countdownSec: Int = 6,
+    val awaitRtmDecision: Boolean = false,
+    val gavelStatus: String = "Select a marquee star to begin live bidding",
+    val bidLog: List<String> = emptyList(),
+    val soldBanner: String = ""
+)
+
 data class MatchState(
     val leagueId: LeagueId = LeagueId.IPL,
     val homeTeamId: String = "rcb",
@@ -187,21 +315,38 @@ data class MatchState(
     val stadiumName: String = "M. Chinnaswamy Stadium, Bengaluru",
     val pitch: PitchType = PitchType.BATTING_PARADISE,
     val maxOvers: Int = 5,
+    val inningsNumber: Int = 1,
+    val userBattingFirst: Boolean = true,
+    val inningsMode: InningsMode = InningsMode.BATTING,
+    val firstInningsRuns: Int = 0,
+    val firstInningsWickets: Int = 0,
+    val firstInningsOvers: String = "0.0",
     val runs: Int = 0,
     val wickets: Int = 0,
     val ballsBowled: Int = 0,
-    val target: Int = 58,
+    val target: Int = 0,
     val strikerIndex: Int = 0,
     val nonStrikerIndex: Int = 1,
     val nextBatterIndex: Int = 2,
     val currentBowlerIndex: Int = 0,
+    val selectedUserBowlerId: String = "",
+    val currentOverRuns: Int = 0,
     val batterScorecard: List<BatterMatchStats> = emptyList(),
+    val bowlerScorecard: List<BowlerMatchStats> = emptyList(),
+    val firstInningsBatting: List<BatterMatchStats> = emptyList(),
+    val firstInningsBowling: List<BowlerMatchStats> = emptyList(),
     val wagonShots: List<WagonShot> = emptyList(),
+    val hawkEyeHistory: List<HawkEyeDelivery> = emptyList(),
     val lastEvent: BallEvent? = null,
     val animationSeq: Long = 0L,
+    val inningsBreakPending: Boolean = false,
     val isFinished: Boolean = false,
     val wonMatch: Boolean = false,
     val resultText: String = "",
+    val manOfTheMatch: String = "",
+    val manOfTheMatchSummary: String = "",
+    val fixtureId: String = "",
+    val stage: PlayoffStage = PlayoffStage.LEAGUE,
     val log: List<BallEvent> = emptyList()
 ) {
     val oversDisplay: String
@@ -212,6 +357,7 @@ data class MatchState(
 
     val requiredRunRate: Double
         get() {
+            if (inningsNumber < 2 || target <= 0) return 0.0
             val ballsLeft = (maxOvers * 6 - ballsBowled).coerceAtLeast(1)
             val runsLeft = (target - runs).coerceAtLeast(0)
             return runsLeft.toDouble() / (ballsLeft / 6.0)
@@ -225,12 +371,18 @@ data class GameState(
     val trophiesWon: Int = 0,
     val matchesPlayed: Int = 0,
     val wins: Int = 0,
-    val purseCrores: Double = 32.5,
+    val purseCrores: Double = 36.0,
     val fanBase: Int = 185000,
     val careerPlayer: Player,
     val customSquadOverrides: List<Player> = emptyList(),
     val auctionPool: List<Player> = emptyList(),
     val standings: List<StandingRow> = emptyList(),
+    val fixtures: List<SeasonFixture> = emptyList(),
+    val seasonStats: List<SeasonPlayerStat> = emptyList(),
+    val liveAuction: LiveAuctionState = LiveAuctionState(),
     val selectedOversPerMatch: Int = 5,
+    val soundEnabled: Boolean = true,
+    val hapticsEnabled: Boolean = true,
+    val lastChampionBanner: String = "",
     val activeMatch: MatchState = MatchState()
 )
