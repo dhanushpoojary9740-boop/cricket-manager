@@ -1,0 +1,598 @@
+package com.cricketmanager.data
+
+import com.cricketmanager.model.JerseyKit
+import com.cricketmanager.model.JerseyPattern
+import com.cricketmanager.model.LeagueId
+import com.cricketmanager.model.Player
+import com.cricketmanager.model.PlayerRole
+import com.cricketmanager.model.TeamClub
+
+object RealCricketDatabase {
+
+    private fun p(
+        id: String,
+        name: String,
+        country: String,
+        role: PlayerRole,
+        num: Int,
+        age: Int,
+        bat: Int,
+        bwl: Int,
+        fld: Int = 82,
+        price: Double = 8.0,
+        cap: Boolean = false,
+        overseas: Boolean = false
+    ) = Player(
+        id = id,
+        name = name,
+        country = country,
+        role = role,
+        jerseyNumber = num,
+        age = age,
+        batting = bat,
+        bowling = bwl,
+        fielding = fld,
+        priceCrores = price,
+        isCaptain = cap,
+        isOverseas = overseas
+    )
+
+    val allTeams: List<TeamClub> = listOf(
+        // ==================== TATA IPL 2027 (ALL 10 REAL FRANCHISES) ====================
+        TeamClub(
+            id = "rcb",
+            leagueId = LeagueId.IPL,
+            name = "Royal Challengers Bengaluru",
+            shortCode = "RCB",
+            homeGround = "M. Chinnaswamy Stadium",
+            city = "Bengaluru",
+            titlesWon = 1,
+            jersey = JerseyKit(0xFFB91C1C, 0xFF0A1328, 0xFFF5C451, 0xFFF5C451, JerseyPattern.ROYAL_CHEVRON, "QATAR"),
+            squad = listOf(
+                p("rcb_1", "Virat Kohli", "IND", PlayerRole.BATTER, 18, 38, 96, 35, 92, 21.0),
+                p("rcb_2", "Phil Salt", "ENG", PlayerRole.WICKET_KEEPER, 28, 30, 89, 15, 86, 11.5, overseas = true),
+                p("rcb_3", "Rajat Patidar", "IND", PlayerRole.BATTER, 97, 33, 88, 22, 85, 11.0, cap = true),
+                p("rcb_4", "Devdutt Padikkal", "IND", PlayerRole.BATTER, 37, 26, 83, 20, 82, 4.5),
+                p("rcb_5", "Jitesh Sharma", "IND", PlayerRole.WICKET_KEEPER, 55, 33, 84, 15, 86, 11.0),
+                p("rcb_6", "Tim David", "AUS", PlayerRole.ALL_ROUNDER, 8, 30, 86, 52, 87, 6.0, overseas = true),
+                p("rcb_7", "Krunal Pandya", "IND", PlayerRole.ALL_ROUNDER, 24, 35, 76, 81, 84, 5.75),
+                p("rcb_8", "Tom Curran", "ENG", PlayerRole.ALL_ROUNDER, 59, 31, 72, 82, 81, 4.5, overseas = true),
+                p("rcb_9", "Bhuvneshwar Kumar", "IND", PlayerRole.PACE_BOWLER, 15, 36, 42, 87, 80, 10.75),
+                p("rcb_10", "Josh Hazlewood", "AUS", PlayerRole.PACE_BOWLER, 38, 35, 30, 93, 82, 12.5, overseas = true),
+                p("rcb_11", "Suyash Sharma", "IND", PlayerRole.SPIN_BOWLER, 12, 23, 25, 83, 78, 3.2)
+            )
+        ),
+        TeamClub(
+            id = "mi",
+            leagueId = LeagueId.IPL,
+            name = "Mumbai Indians",
+            shortCode = "MI",
+            homeGround = "Wankhede Stadium",
+            city = "Mumbai",
+            titlesWon = 5,
+            jersey = JerseyKit(0xFF004BA0, 0xFF022C66, 0xFFD4AF37, 0xFFFFFFFF, JerseyPattern.GOLD_STRIPES, "SLICE"),
+            squad = listOf(
+                p("mi_1", "Rohit Sharma", "IND", PlayerRole.BATTER, 45, 39, 93, 30, 84, 16.3),
+                p("mi_2", "Ryan Rickelton", "SA", PlayerRole.WICKET_KEEPER, 44, 30, 85, 18, 84, 4.5, overseas = true),
+                p("mi_3", "Suryakumar Yadav", "IND", PlayerRole.BATTER, 63, 36, 95, 22, 89, 16.35),
+                p("mi_4", "Tilak Varma", "IND", PlayerRole.BATTER, 9, 24, 88, 48, 86, 8.0),
+                p("mi_5", "Hardik Pandya", "IND", PlayerRole.ALL_ROUNDER, 33, 33, 87, 85, 90, 16.35, cap = true),
+                p("mi_6", "Naman Dhir", "IND", PlayerRole.ALL_ROUNDER, 19, 27, 80, 62, 82, 5.25),
+                p("mi_7", "Mitchell Santner", "NZ", PlayerRole.SPIN_BOWLER, 74, 34, 71, 86, 88, 5.0, overseas = true),
+                p("mi_8", "Arshdeep Singh", "IND", PlayerRole.PACE_BOWLER, 2, 27, 30, 91, 80, 18.0),
+                p("mi_9", "Jasprit Bumrah", "IND", PlayerRole.PACE_BOWLER, 93, 33, 32, 98, 84, 18.0),
+                p("mi_10", "Matheesha Pathirana", "SL", PlayerRole.PACE_BOWLER, 81, 24, 24, 92, 82, 28.0, overseas = true),
+                p("mi_11", "Vignesh Puthur", "IND", PlayerRole.SPIN_BOWLER, 21, 25, 28, 81, 77, 1.5)
+            )
+        ),
+        TeamClub(
+            id = "csk",
+            leagueId = LeagueId.IPL,
+            name = "Chennai Super Kings",
+            shortCode = "CSK",
+            homeGround = "MA Chidambaram Stadium",
+            city = "Chennai",
+            titlesWon = 5,
+            jersey = JerseyKit(0xFFFACC15, 0xFFCA8A04, 0xFF1D4ED8, 0xFF0F172A, JerseyPattern.CLASSIC_BAND, "ETIHAD"),
+            squad = listOf(
+                p("csk_1", "Ruturaj Gaikwad", "IND", PlayerRole.BATTER, 31, 29, 91, 20, 86, 18.0, cap = true),
+                p("csk_2", "Sanju Samson", "IND", PlayerRole.WICKET_KEEPER, 11, 32, 89, 15, 88, 16.0),
+                p("csk_3", "Dewald Brevis", "SA", PlayerRole.BATTER, 17, 23, 86, 45, 85, 6.5, overseas = true),
+                p("csk_4", "Shivam Dube", "IND", PlayerRole.ALL_ROUNDER, 25, 33, 86, 68, 79, 12.0),
+                p("csk_5", "MS Dhoni", "IND", PlayerRole.WICKET_KEEPER, 7, 45, 84, 20, 94, 4.0),
+                p("csk_6", "Jamie Overton", "ENG", PlayerRole.ALL_ROUNDER, 75, 32, 77, 83, 83, 4.2, overseas = true),
+                p("csk_7", "Nathan Smith", "NZ", PlayerRole.ALL_ROUNDER, 26, 28, 70, 84, 82, 4.0, overseas = true),
+                p("csk_8", "Noor Ahmad", "AFG", PlayerRole.SPIN_BOWLER, 15, 21, 32, 90, 81, 10.0, overseas = true),
+                p("csk_9", "Khaleel Ahmed", "IND", PlayerRole.PACE_BOWLER, 71, 29, 28, 86, 79, 4.8),
+                p("csk_10", "Avesh Khan", "IND", PlayerRole.PACE_BOWLER, 6, 30, 30, 85, 78, 7.5),
+                p("csk_11", "Tushar Deshpande", "IND", PlayerRole.PACE_BOWLER, 24, 31, 26, 84, 78, 6.0)
+            )
+        ),
+        TeamClub(
+            id = "kkr",
+            leagueId = LeagueId.IPL,
+            name = "Kolkata Knight Riders",
+            shortCode = "KKR",
+            homeGround = "Eden Gardens",
+            city = "Kolkata",
+            titlesWon = 3,
+            jersey = JerseyKit(0xFF3B1D73, 0xFF1E0B42, 0xFFEAB308, 0xFFFDE047, JerseyPattern.LIGHTNING_V, "DREAM11"),
+            squad = listOf(
+                p("kkr_1", "Sunil Narine", "WI", PlayerRole.ALL_ROUNDER, 74, 38, 84, 92, 82, 12.0, overseas = true),
+                p("kkr_2", "Finn Allen", "NZ", PlayerRole.WICKET_KEEPER, 16, 27, 86, 15, 84, 5.5, overseas = true),
+                p("kkr_3", "Ajinkya Rahane", "IND", PlayerRole.BATTER, 27, 38, 84, 20, 88, 3.0, cap = true),
+                p("kkr_4", "Dan Lawrence", "ENG", PlayerRole.BATTER, 28, 29, 85, 58, 84, 9.0, overseas = true),
+                p("kkr_5", "Rinku Singh", "IND", PlayerRole.BATTER, 35, 29, 89, 25, 91, 13.0),
+                p("kkr_6", "Ben Stokes", "ENG", PlayerRole.ALL_ROUNDER, 55, 35, 88, 86, 92, 14.0, overseas = true),
+                p("kkr_7", "Nehal Wadhera", "IND", PlayerRole.BATTER, 14, 26, 82, 30, 84, 6.0),
+                p("kkr_8", "Ramandeep Singh", "IND", PlayerRole.ALL_ROUNDER, 22, 29, 79, 72, 88, 4.0),
+                p("kkr_9", "Harshit Rana", "IND", PlayerRole.PACE_BOWLER, 23, 24, 48, 88, 82, 6.0),
+                p("kkr_10", "Varun Chakravarthy", "IND", PlayerRole.SPIN_BOWLER, 29, 35, 22, 93, 79, 12.0),
+                p("kkr_11", "Vaibhav Arora", "IND", PlayerRole.PACE_BOWLER, 33, 29, 25, 83, 78, 3.5)
+            )
+        ),
+        TeamClub(
+            id = "srh",
+            leagueId = LeagueId.IPL,
+            name = "Sunrisers Hyderabad",
+            shortCode = "SRH",
+            homeGround = "Rajiv Gandhi Intl. Stadium",
+            city = "Hyderabad",
+            titlesWon = 1,
+            jersey = JerseyKit(0xFFEA580C, 0xFF111827, 0xFFF97316, 0xFFFFFFFF, JerseyPattern.FLAME_DIAGONAL, "KENT"),
+            squad = listOf(
+                p("srh_1", "Travis Head", "AUS", PlayerRole.BATTER, 62, 32, 94, 48, 87, 14.0, overseas = true),
+                p("srh_2", "Abhishek Sharma", "IND", PlayerRole.ALL_ROUNDER, 4, 26, 91, 68, 86, 14.0),
+                p("srh_3", "Ishan Kishan", "IND", PlayerRole.WICKET_KEEPER, 32, 28, 87, 15, 86, 11.25),
+                p("srh_4", "Heinrich Klaasen", "SA", PlayerRole.WICKET_KEEPER, 45, 35, 93, 18, 87, 23.0, overseas = true),
+                p("srh_5", "Nitish Kumar Reddy", "IND", PlayerRole.ALL_ROUNDER, 88, 23, 85, 79, 86, 6.0),
+                p("srh_6", "Shimron Hetmyer", "WI", PlayerRole.BATTER, 2, 29, 86, 20, 87, 9.5, overseas = true),
+                p("srh_7", "Pat Cummins", "AUS", PlayerRole.PACE_BOWLER, 30, 33, 66, 92, 86, 18.0, cap = true, overseas = true),
+                p("srh_8", "Harshal Patel", "IND", PlayerRole.PACE_BOWLER, 23, 36, 52, 86, 80, 8.0),
+                p("srh_9", "Bailapudi Yeswanth", "IND", PlayerRole.SPIN_BOWLER, 19, 21, 35, 85, 81, 15.25),
+                p("srh_10", "Mohammed Shami", "IND", PlayerRole.PACE_BOWLER, 11, 36, 34, 90, 78, 10.0),
+                p("srh_11", "Jaydev Unadkat", "IND", PlayerRole.PACE_BOWLER, 77, 35, 36, 82, 79, 3.0)
+            )
+        ),
+        TeamClub(
+            id = "rr",
+            leagueId = LeagueId.IPL,
+            name = "Rajasthan Royals",
+            shortCode = "RR",
+            homeGround = "Sawai Mansingh Stadium",
+            city = "Jaipur",
+            titlesWon = 1,
+            jersey = JerseyKit(0xFFDB2777, 0xFF1E3A8A, 0xFFF9A8D4, 0xFFFFFFFF, JerseyPattern.ROYAL_SASH, "LUMINOUS"),
+            squad = listOf(
+                p("rr_1", "Yashasvi Jaiswal", "IND", PlayerRole.BATTER, 64, 24, 93, 32, 88, 18.0),
+                p("rr_2", "Vaibhav Sooryavanshi", "IND", PlayerRole.BATTER, 12, 16, 84, 25, 82, 4.0),
+                p("rr_3", "Riyan Parag", "IND", PlayerRole.ALL_ROUNDER, 5, 25, 87, 72, 89, 14.0, cap = true),
+                p("rr_4", "Dhruv Jurel", "IND", PlayerRole.WICKET_KEEPER, 21, 25, 85, 15, 88, 14.0),
+                p("rr_5", "James Coles", "ENG", PlayerRole.ALL_ROUNDER, 24, 22, 81, 80, 84, 7.2, overseas = true),
+                p("rr_6", "Dasun Shanaka", "SL", PlayerRole.ALL_ROUNDER, 7, 35, 80, 77, 83, 4.5, overseas = true),
+                p("rr_7", "Wanindu Hasaranga", "SL", PlayerRole.SPIN_BOWLER, 49, 29, 68, 90, 86, 5.25, overseas = true),
+                p("rr_8", "Jofra Archer", "ENG", PlayerRole.PACE_BOWLER, 22, 31, 48, 93, 85, 12.5, overseas = true),
+                p("rr_9", "Nahid Rana", "BAN", PlayerRole.PACE_BOWLER, 18, 24, 24, 88, 79, 15.0, overseas = true),
+                p("rr_10", "Sandeep Sharma", "IND", PlayerRole.PACE_BOWLER, 66, 33, 28, 86, 80, 4.0),
+                p("rr_11", "Maheesh Theekshana", "SL", PlayerRole.SPIN_BOWLER, 61, 26, 26, 86, 78, 4.4, overseas = true)
+            )
+        ),
+        TeamClub(
+            id = "dc",
+            leagueId = LeagueId.IPL,
+            name = "Delhi Capitals",
+            shortCode = "DC",
+            homeGround = "Arun Jaitley Stadium",
+            city = "New Delhi",
+            titlesWon = 0,
+            jersey = JerseyKit(0xFF1D4ED8, 0xFFDC2626, 0xFF60A5FA, 0xFFFFFFFF, JerseyPattern.TIGER_SLASH, "JSW"),
+            squad = listOf(
+                p("dc_1", "KL Rahul", "IND", PlayerRole.WICKET_KEEPER, 1, 34, 91, 15, 88, 14.0),
+                p("dc_2", "Jake Fraser-McGurk", "AUS", PlayerRole.BATTER, 23, 24, 86, 20, 89, 9.0, overseas = true),
+                p("dc_3", "Tristan Stubbs", "SA", PlayerRole.BATTER, 30, 26, 88, 42, 90, 10.0, overseas = true),
+                p("dc_4", "Axar Patel", "IND", PlayerRole.ALL_ROUNDER, 20, 32, 83, 89, 89, 16.5, cap = true),
+                p("dc_5", "Ashutosh Sharma", "IND", PlayerRole.BATTER, 29, 28, 83, 25, 83, 3.8),
+                p("dc_6", "Paul Walter", "ENG", PlayerRole.ALL_ROUNDER, 42, 32, 76, 82, 82, 5.0, overseas = true),
+                p("dc_7", "Kuldeep Yadav", "IND", PlayerRole.SPIN_BOWLER, 23, 32, 35, 93, 81, 13.25),
+                p("dc_8", "Sonny Baker", "ENG", PlayerRole.PACE_BOWLER, 91, 23, 30, 89, 83, 24.0, overseas = true),
+                p("dc_9", "Mitchell Starc", "AUS", PlayerRole.PACE_BOWLER, 56, 36, 45, 92, 82, 11.75, overseas = true),
+                p("dc_10", "T Natarajan", "IND", PlayerRole.PACE_BOWLER, 44, 35, 22, 87, 78, 10.75),
+                p("dc_11", "Mukesh Kumar", "IND", PlayerRole.PACE_BOWLER, 49, 33, 24, 84, 79, 8.0)
+            )
+        ),
+        TeamClub(
+            id = "pbks",
+            leagueId = LeagueId.IPL,
+            name = "Punjab Kings",
+            shortCode = "PBKS",
+            homeGround = "Maharaja Yadavindra Stadium",
+            city = "Mullanpur",
+            titlesWon = 0,
+            jersey = JerseyKit(0xFFDC2626, 0xFF7F1D1D, 0xFFFDE047, 0xFFFDE047, JerseyPattern.FLAME_DIAGONAL, "BKT"),
+            squad = listOf(
+                p("pbks_1", "Prabhsimran Singh", "IND", PlayerRole.WICKET_KEEPER, 84, 26, 85, 15, 84, 4.0),
+                p("pbks_2", "Josh Inglis", "AUS", PlayerRole.WICKET_KEEPER, 48, 31, 87, 15, 88, 6.0, overseas = true),
+                p("pbks_3", "Shreyas Iyer", "IND", PlayerRole.BATTER, 96, 32, 92, 24, 89, 26.75, cap = true),
+                p("pbks_4", "Marcus Stoinis", "AUS", PlayerRole.ALL_ROUNDER, 17, 37, 86, 80, 86, 11.0, overseas = true),
+                p("pbks_5", "Shashank Singh", "IND", PlayerRole.BATTER, 19, 35, 85, 32, 85, 5.5),
+                p("pbks_6", "Glenn Maxwell", "AUS", PlayerRole.ALL_ROUNDER, 32, 38, 87, 81, 93, 4.2, overseas = true),
+                p("pbks_7", "Marco Jansen", "SA", PlayerRole.ALL_ROUNDER, 70, 26, 74, 89, 85, 7.0, overseas = true),
+                p("pbks_8", "Trent Boult", "NZ", PlayerRole.PACE_BOWLER, 18, 37, 34, 92, 84, 12.5, overseas = true),
+                p("pbks_9", "Yuzvendra Chahal", "IND", PlayerRole.SPIN_BOWLER, 3, 36, 20, 91, 78, 18.0),
+                p("pbks_10", "Akash Deep", "IND", PlayerRole.PACE_BOWLER, 41, 30, 36, 86, 80, 8.0),
+                p("pbks_11", "Harpreet Brar", "IND", PlayerRole.SPIN_BOWLER, 95, 31, 52, 83, 82, 3.0)
+            )
+        ),
+        TeamClub(
+            id = "gt",
+            leagueId = LeagueId.IPL,
+            name = "Gujarat Titans",
+            shortCode = "GT",
+            homeGround = "Narendra Modi Stadium",
+            city = "Ahmedabad",
+            titlesWon = 1,
+            jersey = JerseyKit(0xFF0F172A, 0xFF1E293B, 0xFFD4AF37, 0xFFF5C451, JerseyPattern.STAR_PANEL, "DREAM11"),
+            squad = listOf(
+                p("gt_1", "Shubman Gill", "IND", PlayerRole.BATTER, 77, 27, 94, 22, 88, 16.5, cap = true),
+                p("gt_2", "Sai Sudharsan", "IND", PlayerRole.BATTER, 23, 25, 89, 25, 85, 8.5),
+                p("gt_3", "Jos Buttler", "ENG", PlayerRole.WICKET_KEEPER, 63, 36, 93, 15, 89, 15.75, overseas = true),
+                p("gt_4", "Sherfane Rutherford", "WI", PlayerRole.BATTER, 50, 28, 84, 42, 84, 4.5, overseas = true),
+                p("gt_5", "Shahrukh Khan", "IND", PlayerRole.ALL_ROUNDER, 35, 31, 82, 52, 84, 4.0),
+                p("gt_6", "Rahul Tewatia", "IND", PlayerRole.ALL_ROUNDER, 9, 33, 82, 72, 83, 4.0),
+                p("gt_7", "Rashid Khan", "AFG", PlayerRole.SPIN_BOWLER, 19, 28, 72, 96, 90, 18.0, overseas = true),
+                p("gt_8", "Washington Sundar", "IND", PlayerRole.ALL_ROUNDER, 5, 27, 76, 85, 84, 3.2),
+                p("gt_9", "Kagiso Rabada", "SA", PlayerRole.PACE_BOWLER, 25, 31, 40, 92, 83, 10.75, overseas = true),
+                p("gt_10", "Anrich Nortje", "SA", PlayerRole.PACE_BOWLER, 20, 33, 28, 90, 81, 8.5, overseas = true),
+                p("gt_11", "Prasidh Krishna", "IND", PlayerRole.PACE_BOWLER, 24, 30, 24, 87, 79, 9.5)
+            )
+        ),
+        TeamClub(
+            id = "lsg",
+            leagueId = LeagueId.IPL,
+            name = "Lucknow Super Giants",
+            shortCode = "LSG",
+            homeGround = "Ekana Cricket Stadium",
+            city = "Lucknow",
+            titlesWon = 0,
+            jersey = JerseyKit(0xFF0E7490, 0xFF172554, 0xFFF97316, 0xFFFFFFFF, JerseyPattern.CLASSIC_BAND, "MY11CIRCLE"),
+            squad = listOf(
+                p("lsg_1", "Mitchell Marsh", "AUS", PlayerRole.ALL_ROUNDER, 8, 35, 89, 77, 86, 8.0, overseas = true),
+                p("lsg_2", "Aiden Markram", "SA", PlayerRole.BATTER, 4, 32, 88, 66, 90, 5.0, overseas = true),
+                p("lsg_3", "Nicholas Pooran", "WI", PlayerRole.WICKET_KEEPER, 29, 31, 93, 15, 87, 21.0, overseas = true),
+                p("lsg_4", "Rishabh Pant", "IND", PlayerRole.WICKET_KEEPER, 17, 29, 92, 15, 89, 27.0, cap = true),
+                p("lsg_5", "Siddharth Joon", "IND", PlayerRole.BATTER, 22, 22, 84, 25, 83, 19.75),
+                p("lsg_6", "Ayush Badoni", "IND", PlayerRole.BATTER, 3, 27, 82, 48, 85, 4.0),
+                p("lsg_7", "Uday Saharan", "IND", PlayerRole.BATTER, 10, 22, 81, 30, 84, 6.4),
+                p("lsg_8", "Deepak Chahar", "IND", PlayerRole.PACE_BOWLER, 90, 34, 54, 86, 80, 9.0),
+                p("lsg_9", "Ravi Bishnoi", "IND", PlayerRole.SPIN_BOWLER, 56, 26, 30, 89, 86, 11.0),
+                p("lsg_10", "Spencer Johnson", "AUS", PlayerRole.PACE_BOWLER, 44, 31, 26, 88, 80, 7.5, overseas = true),
+                p("lsg_11", "Mayank Yadav", "IND", PlayerRole.PACE_BOWLER, 81, 24, 22, 91, 80, 11.0)
+            )
+        ),
+
+        // ==================== KFC BIG BASH LEAGUE (BBL 16) ====================
+        TeamClub(
+            id = "bbl_six",
+            leagueId = LeagueId.BBL,
+            name = "Sydney Sixers",
+            shortCode = "SIX",
+            homeGround = "Sydney Cricket Ground",
+            city = "Sydney",
+            titlesWon = 3,
+            jersey = JerseyKit(0xFFEC4899, 0xFF1F2937, 0xFFFFFFFF, 0xFFFFFFFF, JerseyPattern.LIGHTNING_V, "KFC"),
+            squad = listOf(
+                p("six_1", "Steve Smith", "AUS", PlayerRole.BATTER, 49, 37, 94, 42, 91, 14.0, cap = true),
+                p("six_2", "Josh Philippe", "AUS", PlayerRole.WICKET_KEEPER, 22, 29, 85, 15, 86, 7.0),
+                p("six_3", "Tim Seifert", "NZ", PlayerRole.WICKET_KEEPER, 43, 32, 85, 15, 85, 7.5, overseas = true),
+                p("six_4", "Jordan Silk", "AUS", PlayerRole.BATTER, 14, 34, 83, 20, 93, 6.0),
+                p("six_5", "Jack Edwards", "AUS", PlayerRole.ALL_ROUNDER, 18, 26, 82, 80, 85, 6.5),
+                p("six_6", "Sean Abbott", "AUS", PlayerRole.PACE_BOWLER, 77, 34, 65, 88, 88, 9.0),
+                p("six_7", "Ben Dwarshuis", "AUS", PlayerRole.PACE_BOWLER, 27, 32, 54, 87, 84, 7.5),
+                p("six_8", "Chris Jordan", "ENG", PlayerRole.PACE_BOWLER, 34, 38, 56, 86, 92, 8.0, overseas = true)
+            )
+        ),
+        TeamClub(
+            id = "bbl_sco",
+            leagueId = LeagueId.BBL,
+            name = "Perth Scorchers",
+            shortCode = "SCO",
+            homeGround = "Optus Stadium",
+            city = "Perth",
+            titlesWon = 5,
+            jersey = JerseyKit(0xFFF97316, 0xFF111827, 0xFFFDBA74, 0xFFFFFFFF, JerseyPattern.FLAME_DIAGONAL, "KFC"),
+            squad = listOf(
+                p("sco_1", "Mitchell Marsh", "AUS", PlayerRole.ALL_ROUNDER, 8, 35, 90, 78, 86, 13.0, cap = true),
+                p("sco_2", "Zak Crawley", "ENG", PlayerRole.BATTER, 6, 28, 86, 20, 85, 8.5, overseas = true),
+                p("sco_3", "Cooper Connolly", "AUS", PlayerRole.ALL_ROUNDER, 31, 23, 84, 79, 86, 6.5),
+                p("sco_4", "Aaron Hardie", "AUS", PlayerRole.ALL_ROUNDER, 20, 27, 85, 82, 85, 8.0),
+                p("sco_5", "Ashton Turner", "AUS", PlayerRole.BATTER, 17, 33, 84, 48, 87, 7.0),
+                p("sco_6", "Ashton Agar", "AUS", PlayerRole.SPIN_BOWLER, 18, 33, 66, 86, 88, 8.0),
+                p("sco_7", "Jhye Richardson", "AUS", PlayerRole.PACE_BOWLER, 60, 30, 42, 90, 84, 9.5),
+                p("sco_8", "Lance Morris", "AUS", PlayerRole.PACE_BOWLER, 28, 28, 28, 89, 81, 8.5)
+            )
+        ),
+        TeamClub(
+            id = "bbl_sta",
+            leagueId = LeagueId.BBL,
+            name = "Melbourne Stars",
+            shortCode = "STA",
+            homeGround = "Melbourne Cricket Ground",
+            city = "Melbourne",
+            titlesWon = 0,
+            jersey = JerseyKit(0xFF16A34A, 0xFF052E16, 0xFF4ADE80, 0xFFFFFFFF, JerseyPattern.STAR_PANEL, "KFC"),
+            squad = listOf(
+                p("sta_1", "Finn Allen", "NZ", PlayerRole.WICKET_KEEPER, 16, 27, 87, 15, 84, 8.0, overseas = true),
+                p("sta_2", "Glenn Maxwell", "AUS", PlayerRole.ALL_ROUNDER, 32, 38, 91, 82, 93, 14.0),
+                p("sta_3", "Marcus Stoinis", "AUS", PlayerRole.ALL_ROUNDER, 17, 37, 88, 81, 87, 12.0, cap = true),
+                p("sta_4", "Hilton Cartwright", "AUS", PlayerRole.BATTER, 35, 34, 82, 40, 85, 6.0),
+                p("sta_5", "Jamie Overton", "ENG", PlayerRole.ALL_ROUNDER, 75, 32, 78, 84, 83, 7.5, overseas = true),
+                p("sta_6", "Sam Harper", "AUS", PlayerRole.WICKET_KEEPER, 13, 30, 81, 15, 85, 5.5),
+                p("sta_7", "Todd Murphy", "AUS", PlayerRole.SPIN_BOWLER, 36, 26, 36, 86, 81, 7.0),
+                p("sta_8", "Peter Siddle", "AUS", PlayerRole.PACE_BOWLER, 64, 42, 34, 85, 80, 6.5)
+            )
+        ),
+        TeamClub(
+            id = "bbl_hur",
+            leagueId = LeagueId.BBL,
+            name = "Hobart Hurricanes",
+            shortCode = "HUR",
+            homeGround = "Blundstone Arena",
+            city = "Hobart",
+            titlesWon = 1,
+            jersey = JerseyKit(0xFF7C3AED, 0xFF2E1065, 0xFFC4B5FD, 0xFFFFFFFF, JerseyPattern.ROYAL_CHEVRON, "KFC"),
+            squad = listOf(
+                p("hur_1", "Shai Hope", "WI", PlayerRole.WICKET_KEEPER, 4, 33, 88, 15, 87, 9.0, overseas = true),
+                p("hur_2", "Ben McDermott", "AUS", PlayerRole.WICKET_KEEPER, 28, 32, 86, 15, 85, 8.0),
+                p("hur_3", "Tim David", "AUS", PlayerRole.BATTER, 8, 30, 88, 50, 88, 10.0),
+                p("hur_4", "Nikhil Chaudhary", "AUS", PlayerRole.ALL_ROUNDER, 7, 30, 83, 78, 85, 6.5),
+                p("hur_5", "Beau Webster", "AUS", PlayerRole.ALL_ROUNDER, 20, 33, 83, 82, 86, 7.5),
+                p("hur_6", "Nathan Ellis", "AUS", PlayerRole.PACE_BOWLER, 12, 32, 36, 90, 84, 10.5, cap = true),
+                p("hur_7", "Adam Zampa", "AUS", PlayerRole.SPIN_BOWLER, 88, 34, 30, 92, 83, 12.0),
+                p("hur_8", "Riley Meredith", "AUS", PlayerRole.PACE_BOWLER, 16, 30, 24, 87, 80, 8.0)
+            )
+        ),
+
+        // ==================== BETWAY SA20 2026-27 ====================
+        TeamClub(
+            id = "sa_mict",
+            leagueId = LeagueId.SA20,
+            name = "MI Cape Town",
+            shortCode = "MICT",
+            homeGround = "Newlands Cricket Ground",
+            city = "Cape Town",
+            titlesWon = 1,
+            jersey = JerseyKit(0xFF0284C7, 0xFF0C4A6E, 0xFFFACC15, 0xFFFFFFFF, JerseyPattern.GOLD_STRIPES, "BETWAY"),
+            squad = listOf(
+                p("mict_1", "Ryan Rickelton", "SA", PlayerRole.WICKET_KEEPER, 44, 30, 87, 15, 86, 8.5),
+                p("mict_2", "Will Jacks", "ENG", PlayerRole.ALL_ROUNDER, 22, 28, 88, 76, 87, 10.0, overseas = true),
+                p("mict_3", "Nicholas Pooran", "WI", PlayerRole.WICKET_KEEPER, 29, 31, 93, 15, 87, 15.0, overseas = true),
+                p("mict_4", "Reeza Hendricks", "SA", PlayerRole.BATTER, 17, 37, 85, 25, 84, 7.0),
+                p("mict_5", "George Linde", "SA", PlayerRole.ALL_ROUNDER, 27, 35, 78, 84, 84, 7.0),
+                p("mict_6", "Rashid Khan", "AFG", PlayerRole.SPIN_BOWLER, 19, 28, 72, 96, 90, 16.0, cap = true, overseas = true),
+                p("mict_7", "Kagiso Rabada", "SA", PlayerRole.PACE_BOWLER, 25, 31, 40, 93, 83, 13.5),
+                p("mict_8", "Trent Boult", "NZ", PlayerRole.PACE_BOWLER, 18, 37, 34, 92, 84, 12.0, overseas = true)
+            )
+        ),
+        TeamClub(
+            id = "sa_dsg",
+            leagueId = LeagueId.SA20,
+            name = "Durban's Super Giants",
+            shortCode = "DSG",
+            homeGround = "Kingsmead Cricket Ground",
+            city = "Durban",
+            titlesWon = 0,
+            jersey = JerseyKit(0xFF0369A1, 0xFF0F172A, 0xFF38BDF8, 0xFFFFFFFF, JerseyPattern.CLASSIC_BAND, "BETWAY"),
+            squad = listOf(
+                p("dsg_1", "Jos Buttler", "ENG", PlayerRole.WICKET_KEEPER, 63, 36, 93, 15, 89, 14.0, overseas = true),
+                p("dsg_2", "Devon Conway", "NZ", PlayerRole.WICKET_KEEPER, 88, 35, 88, 15, 86, 9.5, overseas = true),
+                p("dsg_3", "Aiden Markram", "SA", PlayerRole.BATTER, 4, 32, 89, 68, 90, 11.5, cap = true),
+                p("dsg_4", "Kane Williamson", "NZ", PlayerRole.BATTER, 22, 36, 90, 35, 88, 11.0, overseas = true),
+                p("dsg_5", "Heinrich Klaasen", "SA", PlayerRole.WICKET_KEEPER, 45, 35, 93, 18, 87, 15.5),
+                p("dsg_6", "Sunil Narine", "WI", PlayerRole.ALL_ROUNDER, 74, 38, 83, 92, 82, 12.0, overseas = true),
+                p("dsg_7", "Noor Ahmad", "AFG", PlayerRole.SPIN_BOWLER, 15, 21, 32, 90, 81, 10.0, overseas = true),
+                p("dsg_8", "Gerald Coetzee", "SA", PlayerRole.PACE_BOWLER, 62, 26, 45, 88, 82, 9.0)
+            )
+        ),
+        TeamClub(
+            id = "sa_jsk",
+            leagueId = LeagueId.SA20,
+            name = "Joburg Super Kings",
+            shortCode = "JSK",
+            homeGround = "DP World Wanderers Stadium",
+            city = "Johannesburg",
+            titlesWon = 0,
+            jersey = JerseyKit(0xFFEAB308, 0xFFA16207, 0xFF1E3A8A, 0xFF0F172A, JerseyPattern.GOLD_STRIPES, "BETWAY"),
+            squad = listOf(
+                p("jsk_1", "Faf du Plessis", "SA", PlayerRole.BATTER, 18, 42, 87, 20, 91, 10.0, cap = true),
+                p("jsk_2", "James Vince", "ENG", PlayerRole.BATTER, 14, 35, 86, 20, 86, 8.5, overseas = true),
+                p("jsk_3", "Rilee Rossouw", "SA", PlayerRole.BATTER, 32, 37, 86, 20, 84, 8.0),
+                p("jsk_4", "Donovan Ferreira", "SA", PlayerRole.ALL_ROUNDER, 11, 28, 84, 70, 87, 7.5),
+                p("jsk_5", "Wiaan Mulder", "SA", PlayerRole.ALL_ROUNDER, 13, 28, 85, 84, 85, 9.5),
+                p("jsk_6", "Akeal Hosein", "WI", PlayerRole.SPIN_BOWLER, 21, 33, 56, 88, 84, 8.5, overseas = true),
+                p("jsk_7", "Nandre Burger", "SA", PlayerRole.PACE_BOWLER, 71, 31, 28, 88, 81, 9.0),
+                p("jsk_8", "Reece Topley", "ENG", PlayerRole.PACE_BOWLER, 38, 32, 26, 87, 79, 8.5, overseas = true)
+            )
+        ),
+        TeamClub(
+            id = "sa_pr",
+            leagueId = LeagueId.SA20,
+            name = "Paarl Royals",
+            shortCode = "PR",
+            homeGround = "Boland Park",
+            city = "Paarl",
+            titlesWon = 0,
+            jersey = JerseyKit(0xFFEC4899, 0xFF831843, 0xFFFBCFE8, 0xFFFFFFFF, JerseyPattern.ROYAL_SASH, "BETWAY"),
+            squad = listOf(
+                p("pr_1", "Lhuan-dre Pretorius", "SA", PlayerRole.WICKET_KEEPER, 12, 20, 85, 15, 84, 6.5),
+                p("pr_2", "Dan Lawrence", "ENG", PlayerRole.BATTER, 28, 29, 85, 58, 84, 8.0, overseas = true),
+                p("pr_3", "David Miller", "SA", PlayerRole.BATTER, 10, 37, 91, 20, 92, 13.0, cap = true),
+                p("pr_4", "Sikandar Raza", "ZIM", PlayerRole.ALL_ROUNDER, 24, 40, 85, 85, 86, 9.5, overseas = true),
+                p("pr_5", "Gudakesh Motie", "WI", PlayerRole.SPIN_BOWLER, 64, 31, 52, 87, 81, 7.5, overseas = true),
+                p("pr_6", "Mujeeb Ur Rahman", "AFG", PlayerRole.SPIN_BOWLER, 88, 25, 38, 88, 80, 8.5, overseas = true),
+                p("pr_7", "Bjorn Fortuin", "SA", PlayerRole.SPIN_BOWLER, 16, 32, 42, 85, 82, 7.0),
+                p("pr_8", "Ottneil Baartman", "SA", PlayerRole.PACE_BOWLER, 9, 33, 24, 88, 79, 8.0)
+            )
+        ),
+
+        // ==================== ICC WORLD CUP CHAMPIONSHIP ====================
+        TeamClub(
+            id = "icc_ind",
+            leagueId = LeagueId.ICC,
+            name = "India",
+            shortCode = "IND",
+            homeGround = "Narendra Modi Stadium",
+            city = "Ahmedabad",
+            titlesWon = 4,
+            jersey = JerseyKit(0xFF1D4ED8, 0xFF0C2D6B, 0xFFF97316, 0xFFFFFFFF, JerseyPattern.TIGER_SLASH, "INDIA"),
+            squad = listOf(
+                p("ind_1", "Rohit Sharma", "IND", PlayerRole.BATTER, 45, 39, 94, 30, 85, 18.0),
+                p("ind_2", "Shubman Gill", "IND", PlayerRole.BATTER, 77, 27, 94, 22, 88, 17.0, cap = true),
+                p("ind_3", "Virat Kohli", "IND", PlayerRole.BATTER, 18, 38, 96, 35, 92, 20.0),
+                p("ind_4", "Suryakumar Yadav", "IND", PlayerRole.BATTER, 63, 36, 95, 22, 89, 17.0),
+                p("ind_5", "Shreyas Iyer", "IND", PlayerRole.BATTER, 96, 32, 92, 24, 89, 16.0),
+                p("ind_6", "Rishabh Pant", "IND", PlayerRole.WICKET_KEEPER, 17, 29, 92, 15, 89, 16.5),
+                p("ind_7", "Hardik Pandya", "IND", PlayerRole.ALL_ROUNDER, 33, 33, 88, 86, 90, 17.0),
+                p("ind_8", "Axar Patel", "IND", PlayerRole.ALL_ROUNDER, 20, 32, 84, 90, 89, 15.0),
+                p("ind_9", "Kuldeep Yadav", "IND", PlayerRole.SPIN_BOWLER, 23, 32, 35, 93, 81, 14.0),
+                p("ind_10", "Arshdeep Singh", "IND", PlayerRole.PACE_BOWLER, 2, 27, 30, 91, 80, 15.0),
+                p("ind_11", "Jasprit Bumrah", "IND", PlayerRole.PACE_BOWLER, 93, 33, 32, 98, 84, 20.0)
+            )
+        ),
+        TeamClub(
+            id = "icc_aus",
+            leagueId = LeagueId.ICC,
+            name = "Australia",
+            shortCode = "AUS",
+            homeGround = "Melbourne Cricket Ground",
+            city = "Melbourne",
+            titlesWon = 7,
+            jersey = JerseyKit(0xFFEAB308, 0xFF14532D, 0xFF15803D, 0xFF0F172A, JerseyPattern.CLASSIC_BAND, "AUSTRALIA"),
+            squad = listOf(
+                p("aus_1", "Travis Head", "AUS", PlayerRole.BATTER, 62, 32, 95, 48, 87, 17.0),
+                p("aus_2", "Mitchell Marsh", "AUS", PlayerRole.ALL_ROUNDER, 8, 35, 90, 78, 86, 15.0, cap = true),
+                p("aus_3", "Steve Smith", "AUS", PlayerRole.BATTER, 49, 37, 94, 42, 91, 16.0),
+                p("aus_4", "Glenn Maxwell", "AUS", PlayerRole.ALL_ROUNDER, 32, 38, 90, 82, 93, 15.0),
+                p("aus_5", "Josh Inglis", "AUS", PlayerRole.WICKET_KEEPER, 48, 31, 88, 15, 88, 11.0),
+                p("aus_6", "Tim David", "AUS", PlayerRole.BATTER, 8, 30, 87, 50, 88, 10.5),
+                p("aus_7", "Pat Cummins", "AUS", PlayerRole.PACE_BOWLER, 30, 33, 66, 94, 86, 18.0),
+                p("aus_8", "Mitchell Starc", "AUS", PlayerRole.PACE_BOWLER, 56, 36, 45, 93, 82, 16.0),
+                p("aus_9", "Josh Hazlewood", "AUS", PlayerRole.PACE_BOWLER, 38, 35, 30, 94, 82, 16.0),
+                p("aus_10", "Adam Zampa", "AUS", PlayerRole.SPIN_BOWLER, 88, 34, 30, 92, 83, 14.0),
+                p("aus_11", "Nathan Ellis", "AUS", PlayerRole.PACE_BOWLER, 12, 32, 36, 89, 84, 11.0)
+            )
+        ),
+        TeamClub(
+            id = "icc_eng",
+            leagueId = LeagueId.ICC,
+            name = "England",
+            shortCode = "ENG",
+            homeGround = "Lord's Cricket Ground",
+            city = "London",
+            titlesWon = 3,
+            jersey = JerseyKit(0xFFDC2626, 0xFF1E3A8A, 0xFF93C5FD, 0xFFFFFFFF, JerseyPattern.ROYAL_CHEVRON, "ENGLAND"),
+            squad = listOf(
+                p("eng_1", "Phil Salt", "ENG", PlayerRole.WICKET_KEEPER, 28, 30, 90, 15, 86, 14.0),
+                p("eng_2", "Jos Buttler", "ENG", PlayerRole.WICKET_KEEPER, 63, 36, 93, 15, 89, 17.0),
+                p("eng_3", "Harry Brook", "ENG", PlayerRole.BATTER, 88, 27, 94, 32, 90, 18.0, cap = true),
+                p("eng_4", "Joe Root", "ENG", PlayerRole.BATTER, 66, 35, 94, 68, 89, 17.0),
+                p("eng_5", "Jacob Bethell", "ENG", PlayerRole.ALL_ROUNDER, 82, 23, 87, 78, 88, 11.0),
+                p("eng_6", "Ben Stokes", "ENG", PlayerRole.ALL_ROUNDER, 55, 35, 89, 87, 92, 17.0),
+                p("eng_7", "Sam Curran", "ENG", PlayerRole.ALL_ROUNDER, 58, 28, 81, 88, 86, 13.0),
+                p("eng_8", "Jofra Archer", "ENG", PlayerRole.PACE_BOWLER, 22, 31, 48, 94, 85, 16.0),
+                p("eng_9", "Adil Rashid", "ENG", PlayerRole.SPIN_BOWLER, 95, 38, 45, 92, 82, 13.0),
+                p("eng_10", "Gus Atkinson", "ENG", PlayerRole.PACE_BOWLER, 37, 28, 52, 89, 82, 12.0),
+                p("eng_11", "Sonny Baker", "ENG", PlayerRole.PACE_BOWLER, 91, 23, 30, 88, 83, 12.0)
+            )
+        ),
+        TeamClub(
+            id = "icc_sa",
+            leagueId = LeagueId.ICC,
+            name = "South Africa",
+            shortCode = "SA",
+            homeGround = "SuperSport Park",
+            city = "Centurion",
+            titlesWon = 1,
+            jersey = JerseyKit(0xFF15803D, 0xFF052E16, 0xFFFACC15, 0xFFFDE047, JerseyPattern.LIGHTNING_V, "PROTEAS"),
+            squad = listOf(
+                p("sa_1", "Ryan Rickelton", "SA", PlayerRole.WICKET_KEEPER, 44, 30, 87, 15, 86, 11.0),
+                p("sa_2", "Aiden Markram", "SA", PlayerRole.BATTER, 4, 32, 90, 68, 90, 15.0, cap = true),
+                p("sa_3", "Tristan Stubbs", "SA", PlayerRole.BATTER, 30, 26, 89, 42, 90, 13.0),
+                p("sa_4", "Heinrich Klaasen", "SA", PlayerRole.WICKET_KEEPER, 45, 35, 94, 18, 87, 17.0),
+                p("sa_5", "David Miller", "SA", PlayerRole.BATTER, 10, 37, 91, 20, 92, 15.0),
+                p("sa_6", "Dewald Brevis", "SA", PlayerRole.BATTER, 17, 23, 87, 45, 85, 11.0),
+                p("sa_7", "Wiaan Mulder", "SA", PlayerRole.ALL_ROUNDER, 13, 28, 86, 85, 85, 13.0),
+                p("sa_8", "Marco Jansen", "SA", PlayerRole.ALL_ROUNDER, 70, 26, 75, 90, 85, 14.0),
+                p("sa_9", "Keshav Maharaj", "SA", PlayerRole.SPIN_BOWLER, 16, 36, 52, 90, 82, 12.0),
+                p("sa_10", "Kagiso Rabada", "SA", PlayerRole.PACE_BOWLER, 25, 31, 40, 94, 83, 17.0),
+                p("sa_11", "Anrich Nortje", "SA", PlayerRole.PACE_BOWLER, 20, 33, 28, 91, 81, 14.0)
+            )
+        ),
+        TeamClub(
+            id = "icc_nz",
+            leagueId = LeagueId.ICC,
+            name = "New Zealand",
+            shortCode = "NZ",
+            homeGround = "Eden Park",
+            city = "Auckland",
+            titlesWon = 1,
+            jersey = JerseyKit(0xFF111827, 0xFF030712, 0xFF2DD4BF, 0xFFFFFFFF, JerseyPattern.STAR_PANEL, "BLACKCAPS"),
+            squad = listOf(
+                p("nz_1", "Finn Allen", "NZ", PlayerRole.WICKET_KEEPER, 16, 27, 87, 15, 84, 10.5),
+                p("nz_2", "Devon Conway", "NZ", PlayerRole.WICKET_KEEPER, 88, 35, 89, 15, 86, 12.0),
+                p("nz_3", "Kane Williamson", "NZ", PlayerRole.BATTER, 22, 36, 93, 35, 89, 16.0),
+                p("nz_4", "Rachin Ravindra", "NZ", PlayerRole.ALL_ROUNDER, 8, 27, 90, 78, 88, 14.5),
+                p("nz_5", "Daryl Mitchell", "NZ", PlayerRole.ALL_ROUNDER, 75, 35, 89, 72, 87, 13.0),
+                p("nz_6", "Glenn Phillips", "NZ", PlayerRole.ALL_ROUNDER, 23, 30, 87, 76, 95, 13.0),
+                p("nz_7", "Mitchell Santner", "NZ", PlayerRole.SPIN_BOWLER, 74, 34, 72, 90, 89, 13.0, cap = true),
+                p("nz_8", "Kyle Jamieson", "NZ", PlayerRole.PACE_BOWLER, 12, 31, 56, 89, 82, 11.5),
+                p("nz_9", "Lockie Ferguson", "NZ", PlayerRole.PACE_BOWLER, 69, 35, 30, 91, 83, 13.0),
+                p("nz_10", "Trent Boult", "NZ", PlayerRole.PACE_BOWLER, 18, 37, 34, 92, 84, 14.0),
+                p("nz_11", "Ish Sodhi", "NZ", PlayerRole.SPIN_BOWLER, 61, 34, 36, 86, 81, 9.5)
+            )
+        ),
+        TeamClub(
+            id = "icc_sl",
+            leagueId = LeagueId.ICC,
+            name = "Sri Lanka",
+            shortCode = "SL",
+            homeGround = "R. Premadasa Stadium",
+            city = "Colombo",
+            titlesWon = 2,
+            jersey = JerseyKit(0xFF1E3A8A, 0xFF172554, 0xFFFACC15, 0xFFFDE047, JerseyPattern.GOLD_STRIPES, "LIONS"),
+            squad = listOf(
+                p("sl_1", "Pathum Nissanka", "SL", PlayerRole.BATTER, 18, 28, 90, 20, 87, 12.0),
+                p("sl_2", "Kusal Mendis", "SL", PlayerRole.WICKET_KEEPER, 13, 31, 87, 15, 86, 11.0),
+                p("sl_3", "Charith Asalanka", "SL", PlayerRole.BATTER, 72, 29, 88, 60, 86, 12.5, cap = true),
+                p("sl_4", "Kamindu Mendis", "SL", PlayerRole.ALL_ROUNDER, 21, 28, 88, 76, 86, 12.0),
+                p("sl_5", "Dasun Shanaka", "SL", PlayerRole.ALL_ROUNDER, 7, 35, 82, 78, 84, 9.5),
+                p("sl_6", "Wanindu Hasaranga", "SL", PlayerRole.SPIN_BOWLER, 49, 29, 68, 92, 87, 14.0),
+                p("sl_7", "Maheesh Theekshana", "SL", PlayerRole.SPIN_BOWLER, 61, 26, 26, 88, 79, 10.5),
+                p("sl_8", "Matheesha Pathirana", "SL", PlayerRole.PACE_BOWLER, 81, 24, 24, 93, 82, 16.0),
+                p("sl_9", "Dushmantha Chameera", "SL", PlayerRole.PACE_BOWLER, 5, 34, 28, 87, 81, 9.5),
+                p("sl_10", "Nuwan Thushara", "SL", PlayerRole.PACE_BOWLER, 53, 32, 24, 86, 80, 9.0),
+                p("sl_11", "Dunith Wellalage", "SL", PlayerRole.ALL_ROUNDER, 1, 23, 72, 85, 84, 9.5)
+            )
+        )
+    )
+
+    val superstarAuctionPool: List<Player> = listOf(
+        p("auc_1", "Babar Azam", "PAK", PlayerRole.BATTER, 56, 32, 92, 20, 86, 14.0, overseas = true),
+        p("auc_2", "Shaheen Shah Afridi", "PAK", PlayerRole.PACE_BOWLER, 10, 26, 42, 93, 82, 16.5, overseas = true),
+        p("auc_3", "Rachin Ravindra", "NZ", PlayerRole.ALL_ROUNDER, 8, 27, 90, 79, 88, 15.0, overseas = true),
+        p("auc_4", "Cameron Green", "AUS", PlayerRole.ALL_ROUNDER, 42, 27, 88, 85, 91, 17.5, overseas = true),
+        p("auc_5", "Harry Brook", "ENG", PlayerRole.BATTER, 88, 27, 94, 32, 90, 19.0, overseas = true),
+        p("auc_6", "Shai Hope", "WI", PlayerRole.WICKET_KEEPER, 4, 33, 88, 15, 87, 9.5, overseas = true),
+        p("auc_7", "Romario Shepherd", "WI", PlayerRole.ALL_ROUNDER, 16, 32, 82, 84, 84, 8.5, overseas = true),
+        p("auc_8", "Daryl Mitchell", "NZ", PlayerRole.ALL_ROUNDER, 75, 35, 89, 72, 87, 12.0, overseas = true),
+        p("auc_9", "Pathum Nissanka", "SL", PlayerRole.BATTER, 18, 28, 90, 20, 87, 11.5, overseas = true),
+        p("auc_10", "Varun Chakravarthy", "IND", PlayerRole.SPIN_BOWLER, 29, 35, 22, 93, 79, 13.5),
+        p("auc_11", "Suryakumar Yadav", "IND", PlayerRole.BATTER, 63, 36, 95, 22, 89, 20.0),
+        p("auc_12", "Jasprit Bumrah", "IND", PlayerRole.PACE_BOWLER, 93, 33, 32, 98, 84, 24.0)
+    )
+
+    fun teamsForLeague(leagueId: LeagueId): List<TeamClub> =
+        allTeams.filter { it.leagueId == leagueId }
+
+    fun getTeamById(id: String): TeamClub =
+        allTeams.firstOrNull { it.id == id } ?: allTeams.first()
+}
