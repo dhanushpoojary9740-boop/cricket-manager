@@ -7,13 +7,31 @@ plugins {
 android {
     namespace = "com.cricketmanager"
     compileSdk = 35
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
         applicationId = "com.cricketmanager.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "6.0.1-fix"
+        versionCode = 9
+        versionName = "7.0.0-pro"
+
+        externalNativeBuild {
+            cmake {
+                cppFlags += listOf("-std=c++20", "-O3", "-fno-exceptions", "-fno-rtti")
+            }
+        }
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     signingConfigs {
