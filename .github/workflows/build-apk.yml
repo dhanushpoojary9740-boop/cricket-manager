@@ -24,17 +24,23 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Decode Signing Keystore (Optional)
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+      - name: Decode Signing Keystore
+        env:
+          MAFIA_KEYSTORE_BASE64: ${{ secrets.MAFIA_KEYSTORE_BASE64 }}
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > app/release.keystore
-          echo "KEYSTORE_FILE=$GITHUB_WORKSPACE/app/release.keystore" >> $GITHUB_ENV
+          if [ -n "$MAFIA_KEYSTORE_BASE64" ]; then
+            echo "$MAFIA_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > app/release.keystore
+            echo "KEYSTORE_FILE=$GITHUB_WORKSPACE/app/release.keystore" >> $GITHUB_ENV
+            echo "Release keystore decoded successfully."
+          else
+            echo "No release keystore secret found; falling back to debug signing."
+          fi
 
       - name: Build Release APK
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.MAFIA_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MAFIA_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.MAFIA_KEY_PASSWORD }}
         run: gradle assembleRelease
 
       - name: Upload APK Artifact
@@ -42,3 +48,4 @@ jobs:
         with:
           name: cricket-manager-apk
           path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
