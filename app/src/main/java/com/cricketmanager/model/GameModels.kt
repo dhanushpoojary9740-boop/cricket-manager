@@ -44,6 +44,23 @@ enum class LeagueId(
     )
 }
 
+enum class MatchFormat(
+    val label: String,
+    val overs: Int,
+    val isRedBall: Boolean
+) {
+    T20_5("5 OV", 5, false),
+    T20_10("10 OV", 10, false),
+    T20_20("T20", 20, false),
+    ODI_50("ODI", 50, false),
+    TEST("TEST", 90, true);
+
+    companion object {
+        fun fromOvers(ov: Int): MatchFormat =
+            entries.firstOrNull { it.overs == ov } ?: T20_5
+    }
+}
+
 enum class PlayerRole(val label: String, val badge: String) {
     BATTER("Batter", "BAT"),
     PACE_BOWLER("Pace Bowler", "PACE"),
@@ -83,6 +100,147 @@ enum class PitchType(
     GREEN_SEAM("Green Top", "Seam & bounce early", -6, 12, -3),
     DUSTY_TURN("Rank Turner", "Grip & sharp spin", -7, -3, 13),
     BALANCED("Sporting Pitch", "Fair bat-ball contest", 2, 3, 3)
+}
+
+enum class WeatherCondition(
+    val label: String,
+    val swingDelta: Float,
+    val spinFactor: Float
+) {
+    SUNNY("Sunny", 0.0f, 1.08f),
+    OVERCAST("Overcast", 0.42f, 0.92f),
+    HUMID_DEW("Humid / Dew", -0.18f, 0.80f)
+}
+
+enum class FormState(val label: String, val arrow: String, val bonus: Int) {
+    HOT("HOT", "↑", 5),
+    STEADY("OK", "→", 0),
+    COLD("COLD", "↓", -5)
+}
+
+enum class ControlMode(val label: String) {
+    CLUTCH("Clutch Meter"),
+    CAPTAIN_SIM("Captain Sim")
+}
+
+/**
+ * Coordinates are normalized relative to oval radius (-1..1 for X and Y).
+ * Batter stands near (0, +0.26); Bowler delivers from (0, -0.26).
+ */
+data class FieldDot(val x: Float, val y: Float)
+
+enum class FieldPreset(
+    val label: String,
+    val shortLabel: String,
+    val boundarySaveBoost: Double,
+    val wicketBoost: Double,
+    val singleLimit: Double,
+    val dots: List<FieldDot>
+) {
+    SLIP_CORDON(
+        label = "Slip Attack",
+        shortLabel = "SLIP",
+        boundarySaveBoost = 0.86,
+        wicketBoost = 1.28,
+        singleLimit = 1.10,
+        dots = listOf(
+            FieldDot(-0.14f, 0.36f), // 1st slip
+            FieldDot(-0.24f, 0.32f), // 2nd slip
+            FieldDot(-0.34f, 0.24f), // gully
+            FieldDot(-0.46f, 0.06f), // point
+            FieldDot(-0.42f, -0.22f), // cover
+            FieldDot(-0.20f, -0.44f), // mid-off
+            FieldDot(0.20f, -0.44f), // mid-on
+            FieldDot(0.42f, -0.04f), // mid-wicket
+            FieldDot(0.26f, 0.28f)   // fine leg
+        )
+    ),
+    POWERPLAY_RING(
+        label = "Powerplay Ring",
+        shortLabel = "RING",
+        boundarySaveBoost = 1.0,
+        wicketBoost = 1.06,
+        singleLimit = 0.84,
+        dots = listOf(
+            FieldDot(-0.48f, 0.14f), // backward point
+            FieldDot(-0.50f, -0.14f), // extra cover
+            FieldDot(-0.28f, -0.44f), // mid-off
+            FieldDot(0.26f, -0.44f), // mid-on
+            FieldDot(0.50f, -0.14f), // mid-wicket
+            FieldDot(0.46f, 0.16f), // square leg
+            FieldDot(0.30f, 0.56f), // fine leg
+            FieldDot(-0.42f, 0.54f), // third man
+            FieldDot(-0.18f, 0.36f)  // short third / slip
+        )
+    ),
+    OFF_SIDE_TRAP(
+        label = "Off-Side Trap",
+        shortLabel = "OFF",
+        boundarySaveBoost = 1.12,
+        wicketBoost = 1.12,
+        singleLimit = 0.92,
+        dots = listOf(
+            FieldDot(-0.26f, 0.32f), // slip
+            FieldDot(-0.48f, 0.18f), // point
+            FieldDot(-0.52f, -0.05f), // cover point
+            FieldDot(-0.46f, -0.30f), // extra cover
+            FieldDot(-0.80f, -0.18f), // deep cover
+            FieldDot(-0.76f, 0.24f), // deep point
+            FieldDot(-0.24f, -0.68f), // long-off
+            FieldDot(0.26f, -0.42f), // mid-on
+            FieldDot(0.48f, 0.08f)   // square leg
+        )
+    ),
+    LEG_SIDE_TRAP(
+        label = "Leg-Side Trap",
+        shortLabel = "LEG",
+        boundarySaveBoost = 1.10,
+        wicketBoost = 1.14,
+        singleLimit = 0.90,
+        dots = listOf(
+            FieldDot(-0.44f, 0.04f), // point
+            FieldDot(-0.26f, -0.42f), // mid-off
+            FieldDot(0.26f, -0.70f), // long-on
+            FieldDot(0.48f, -0.18f), // mid-wicket
+            FieldDot(0.82f, -0.10f), // deep mid-wicket
+            FieldDot(0.50f, 0.14f), // square leg
+            FieldDot(0.76f, 0.28f), // deep square
+            FieldDot(0.32f, 0.38f), // short fine
+            FieldDot(0.38f, 0.72f)  // fine leg
+        )
+    ),
+    DEATH_SPREAD(
+        label = "Death Spread",
+        shortLabel = "DEATH",
+        boundarySaveBoost = 1.28,
+        wicketBoost = 0.94,
+        singleLimit = 1.14,
+        dots = listOf(
+            FieldDot(-0.76f, 0.34f), // deep third
+            FieldDot(-0.84f, -0.08f), // deep cover
+            FieldDot(-0.48f, -0.72f), // long-off
+            FieldDot(0.44f, -0.74f), // long-on
+            FieldDot(0.84f, -0.10f), // deep mid-wicket
+            FieldDot(0.76f, 0.32f), // deep square leg
+            FieldDot(0.28f, 0.78f), // deep fine leg
+            FieldDot(-0.42f, -0.22f), // cover
+            FieldDot(0.42f, -0.16f)   // mid-wicket
+        )
+    )
+}
+
+enum class BowlingLine(val label: String, val xBias: Float, val edgeBoost: Double) {
+    WIDE_OFF("Wide Off", -0.56f, 1.10),
+    OFF_STUMP("Off Stump", -0.24f, 1.18),
+    MIDDLE("Middle", 0.04f, 1.05),
+    LEG_STUMP("Leg", 0.36f, 0.94)
+}
+
+enum class BowlingLength(val label: String, val yRatio: Float, val wicketBoost: Double, val boundaryRisk: Double) {
+    YORKER("Yorker", 0.88f, 1.26, 0.80),
+    FULL("Full", 0.74f, 1.08, 1.06),
+    GOOD("Good", 0.60f, 1.18, 0.86),
+    SHORT("Short", 0.36f, 1.12, 1.24)
 }
 
 enum class ShotAggression(
@@ -197,14 +355,51 @@ data class WagonShot(
 )
 
 data class HawkEyeDelivery(
-    val pitchXNorm: Float,       // -1f (leg/off) .. +1f
-    val pitchYNorm: Float,       // 0.25f (short) .. 0.92f (yorker)
-    val swingOffsetNorm: Float,  // lateral deviation after bounce
+    val pitchXNorm: Float,
+    val pitchYNorm: Float,
+    val swingOffsetNorm: Float,
     val isWicket: Boolean,
     val runs: Int,
     val deliveryLabel: String,
     val speedKmh: Float,
     val impactNote: String
+)
+
+data class DrsPendingReview(
+    val id: Long = 0L,
+    val batterName: String = "",
+    val bowlerName: String = "",
+    val deliveryLabel: String = "Good Len",
+    val isUserReviewing: Boolean = true,
+    val originalDecisionOut: Boolean = true,
+    val pitchingLabel: String = "IN LINE",
+    val impactLabel: String = "IN LINE",
+    val wicketsLabel: String = "HITTING",
+    val finalOut: Boolean = true,
+    val isUmpiresCall: Boolean = false,
+    val countdownSec: Int = 15,
+    val pitchXNorm: Float = 0f,
+    val pitchYNorm: Float = 0.62f,
+    val swingOffsetNorm: Float = 0.15f,
+    val speedKmh: Float = 138.0f
+)
+
+data class TacticalState(
+    val fieldPreset: FieldPreset = FieldPreset.POWERPLAY_RING,
+    val bowlingLine: BowlingLine = BowlingLine.OFF_STUMP,
+    val bowlingLength: BowlingLength = BowlingLength.GOOD,
+    val weather: WeatherCondition = WeatherCondition.SUNNY,
+    val pitchWear: Int = 10,
+    val controlMode: ControlMode = ControlMode.CLUTCH,
+    val reviewsLeftUser: Int = 2,
+    val reviewsLeftOpp: Int = 2,
+    val impactSubUsedUser: Boolean = false,
+    val pendingDrs: DrsPendingReview? = null,
+    val lastDrsVerdict: String = "",
+    val drsOverlayActive: Boolean = false,
+    val testDay: Int = 1,
+    val testSession: Int = 1,
+    val userDeclaredInnings: Boolean = false
 )
 
 data class BallEvent(
@@ -314,6 +509,7 @@ data class MatchState(
     val awayTeamId: String = "mi",
     val stadiumName: String = "M. Chinnaswamy Stadium, Bengaluru",
     val pitch: PitchType = PitchType.BATTING_PARADISE,
+    val matchFormat: MatchFormat = MatchFormat.T20_5,
     val maxOvers: Int = 5,
     val inningsNumber: Int = 1,
     val userBattingFirst: Boolean = true,
@@ -325,6 +521,7 @@ data class MatchState(
     val wickets: Int = 0,
     val ballsBowled: Int = 0,
     val target: Int = 0,
+    val projectedScore: Int = 0,
     val strikerIndex: Int = 0,
     val nonStrikerIndex: Int = 1,
     val nextBatterIndex: Int = 2,
@@ -337,6 +534,9 @@ data class MatchState(
     val firstInningsBowling: List<BowlerMatchStats> = emptyList(),
     val wagonShots: List<WagonShot> = emptyList(),
     val hawkEyeHistory: List<HawkEyeDelivery> = emptyList(),
+    val tactics: TacticalState = TacticalState(),
+    val playerStamina: Map<String, Int> = emptyMap(),
+    val playerForm: Map<String, FormState> = emptyMap(),
     val lastEvent: BallEvent? = null,
     val animationSeq: Long = 0L,
     val inningsBreakPending: Boolean = false,
@@ -381,6 +581,7 @@ data class GameState(
     val seasonStats: List<SeasonPlayerStat> = emptyList(),
     val liveAuction: LiveAuctionState = LiveAuctionState(),
     val selectedOversPerMatch: Int = 5,
+    val selectedFormat: MatchFormat = MatchFormat.T20_5,
     val soundEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val lastChampionBanner: String = "",
