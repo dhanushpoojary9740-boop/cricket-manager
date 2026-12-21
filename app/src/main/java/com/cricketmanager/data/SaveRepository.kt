@@ -1,0 +1,28 @@
+package com.cricketmanager.data
+
+import android.content.Context
+import com.cricketmanager.engine.MatchEngine
+import com.cricketmanager.model.GameState
+import com.google.gson.Gson
+
+class SaveRepository(context: Context) {
+    private val prefs = context.getSharedPreferences("cricket_manager_save", Context.MODE_PRIVATE)
+    private val gson = Gson()
+    private val keyState = "game_state_v1"
+
+    fun load(): GameState {
+        val raw = prefs.getString(keyState, null) ?: return MatchEngine.createNewGame()
+        return runCatching { gson.fromJson(raw, GameState::class.java) }
+            .getOrElse { MatchEngine.createNewGame() }
+    }
+
+    fun save(state: GameState) {
+        prefs.edit().putString(keyState, gson.toJson(state)).apply()
+    }
+
+    fun reset(): GameState {
+        val fresh = MatchEngine.createNewGame()
+        save(fresh)
+        return fresh
+    }
+}
