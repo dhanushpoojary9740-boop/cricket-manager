@@ -195,6 +195,7 @@ fun LivePitchArena(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
+                if (w < 2f || h < 2f) return@Canvas
                 val cx = w * 0.5f
                 val cy = h * 0.53f
 
@@ -399,6 +400,7 @@ fun LivePitchArena(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
+                if (w < 2f || h < 2f) return@Canvas
                 val cx = w * 0.5f
 
                 drawRect(brush = Brush.verticalGradient(listOf(Color(0xFF040914), Color(0xFF0A192F), Color(0xFF06101E))))

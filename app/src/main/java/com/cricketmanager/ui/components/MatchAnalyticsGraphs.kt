@@ -86,6 +86,7 @@ fun MatchAnalyticsPanel(
         ) {
             val w = size.width
             val h = size.height
+            if (w < 2f || h < 2f) return@Canvas
 
             // Subtle horizontal grid
             for (g in 1..3) {
@@ -132,6 +133,7 @@ fun MatchAnalyticsPanel(
                 Canvas(modifier = Modifier.fillMaxWidth().height(66.dp)) {
                     val w = size.width
                     val h = size.height
+                    if (w < 2f || h < 2f) return@Canvas
                     val count = bars.size.coerceAtLeast(1)
                     val slotW = w / count
                     val barW = (slotW * 0.66f).coerceIn(8f, 34f)

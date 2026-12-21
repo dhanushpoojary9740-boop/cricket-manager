@@ -115,6 +115,7 @@ fun TimingMeterBar(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
+                if (w < 16f || h < 4f) return@Canvas
 
                 // Outer edge (Red) -> Early/Late (Amber) -> Good (Emerald) -> Center Sweet Spot (Gold)
                 drawRoundRect(
