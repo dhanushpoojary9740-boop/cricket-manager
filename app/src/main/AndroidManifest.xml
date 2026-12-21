@@ -3,12 +3,14 @@
 
     <application
         android:allowBackup="true"
+        android:hardwareAccelerated="true"
         android:label="Cricket Career Pro"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
