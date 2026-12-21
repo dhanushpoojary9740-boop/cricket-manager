@@ -25,6 +25,7 @@ import com.cricketmanager.model.JerseyPattern
 import com.cricketmanager.model.LeagueId
 import com.cricketmanager.model.LiveAuctionState
 import com.cricketmanager.model.MatchFormat
+import com.cricketmanager.model.MatchHistoryEntry
 import com.cricketmanager.model.MatchState
 import com.cricketmanager.model.OverSummary
 import com.cricketmanager.model.PitchType
@@ -45,7 +46,10 @@ import com.google.gson.Gson
 
 class SaveRepository(context: Context) {
     private val prefs = context.getSharedPreferences("cricket_manager_save", Context.MODE_PRIVATE)
+    private val db = CareerDatabase(context.applicationContext)
     private val gson = Gson()
+    private val slotActive = "active"
+    private val slotBackup = "backup"
     private val keyState = "game_state_pro_v6_r2"
     private val keyLegacyV6 = "game_state_pro_v6"
     private val keyLegacyV5 = "game_state_pro_v5"
@@ -54,15 +58,17 @@ class SaveRepository(context: Context) {
 
     fun load(): GameState {
         return runCatching {
-            val raw = prefs.getString(keyState, null)
+            val sqlRaw = db.readSnapshot(slotActive)
+            val raw = sqlRaw
+                ?: prefs.getString(keyState, null)
                 ?: prefs.getString(keyLegacyV6, null)
                 ?: prefs.getString(keyLegacyV5, null)
                 ?: prefs.getString(keyLegacyV4, null)
                 ?: return MatchEngine.createNewGame()
             val parsed = parseSafe(raw)
             if (parsed != null) {
-                // Persist the repaired copy under keyState so future loads are clean
-                if (!prefs.contains(keyState)) {
+                // Auto-migrate legacy SharedPreferences save into SQLite on first launch
+                if (sqlRaw == null) {
                     save(parsed)
                 }
                 parsed
@@ -76,19 +82,23 @@ class SaveRepository(context: Context) {
 
     fun save(state: GameState) {
         runCatching {
-            prefs.edit().putString(keyState, gson.toJson(state)).apply()
+            val json = gson.toJson(state)
+            db.writeSnapshot(slotActive, json, state.seasonNumber)
         }
     }
 
     fun reset(): GameState {
         val fresh = MatchEngine.createNewGame()
         runCatching {
+            db.clearAll()
             prefs.edit()
+                .remove(keyState)
                 .remove(keyLegacyV6)
                 .remove(keyLegacyV5)
                 .remove(keyLegacyV4)
-                .putString(keyState, gson.toJson(fresh))
+                .remove(keyBackup)
                 .apply()
+            save(fresh)
         }
         return fresh
     }
@@ -103,18 +113,67 @@ class SaveRepository(context: Context) {
 
     fun saveBackupSlot(state: GameState) {
         runCatching {
-            prefs.edit().putString(keyBackup, gson.toJson(state)).apply()
+            db.writeSnapshot(slotBackup, gson.toJson(state), state.seasonNumber)
         }
     }
 
-    fun hasBackupSlot(): Boolean = !prefs.getString(keyBackup, null).isNullOrBlank()
+    fun hasBackupSlot(): Boolean {
+        return db.readSnapshot(slotBackup) != null || !prefs.getString(keyBackup, null).isNullOrBlank()
+    }
 
     fun loadBackupSlot(): GameState? {
-        val raw = prefs.getString(keyBackup, null) ?: return null
+        val raw = db.readSnapshot(slotBackup) ?: prefs.getString(keyBackup, null) ?: return null
         val restored = parseSafe(raw) ?: return null
         save(restored)
         return restored
     }
+
+    fun recordMatchCompleted(state: GameState) {
+        val m = state.activeMatch
+        if (!m.isFinished) return
+        val homeCode = RealCricketDatabase.getTeamById(m.homeTeamId).shortCode
+        val awayCode = RealCricketDatabase.getTeamById(m.awayTeamId).shortCode
+        val userBattingSecond = m.inningsMode == InningsMode.BATTING
+        val uRuns = if (userBattingSecond) m.runs else m.firstInningsRuns
+        val uWkts = if (userBattingSecond) m.wickets else m.firstInningsWickets
+        val oRuns = if (userBattingSecond) m.firstInningsRuns else m.runs
+        val oWkts = if (userBattingSecond) m.firstInningsWickets else m.wickets
+        db.recordMatchHistory(
+            MatchHistoryEntry(
+                seasonNumber = state.seasonNumber,
+                leagueLabel = state.activeLeague.seasonLabel,
+                formatLabel = m.matchFormat.label,
+                homeCode = homeCode,
+                awayCode = awayCode,
+                resultText = m.resultText,
+                userRuns = uRuns,
+                userWickets = uWkts,
+                oppRuns = oRuns,
+                oppWickets = oWkts,
+                manOfTheMatch = m.manOfTheMatch,
+                won = m.wonMatch
+            )
+        )
+    }
+
+    fun recordBallLogged(matchRef: String, ev: BallEvent) {
+        db.recordBallEvent(
+            matchRef = matchRef,
+            overText = ev.overText,
+            batter = ev.batterName,
+            bowler = ev.bowlerName,
+            runs = ev.runsScored,
+            isWicket = ev.isWicket,
+            speedKmh = ev.speedKmh,
+            carryMeters = ev.carryMeters
+        )
+    }
+
+    fun recentHistory(limit: Int = 10): List<MatchHistoryEntry> = db.recentMatchHistory(limit)
+
+    fun archivedMatchCount(): Int = db.countMatchesArchived()
+
+    fun loggedBallCount(): Int = db.countBallsLogged()
 
     // Gson uses Unsafe.allocateInstance(), bypassing Kotlin non-null defaults when reading older saves.
     // These helpers guarantee zero null values sneak into non-nullable Kotlin fields.
