@@ -168,7 +168,7 @@ private fun CricketProApp(
                 val tabs = listOf(
                     "LIVE" to "Match",
                     "CUP" to "Season",
-                    "BID" to "Auction",
+                    "HQ" to "Club",
                     "EDIT" to "Studio",
                     "PRO" to "Career"
                 )
