@@ -427,7 +427,11 @@ data class BallEvent(
     val pitchXNorm: Float = 0f,
     val pitchYNorm: Float = 0.64f,
     val swingOffsetNorm: Float = 0.18f,
-    val isUserBatting: Boolean = true
+    val isUserBatting: Boolean = true,
+    val isExtra: Boolean = false,
+    val isLegalBall: Boolean = true,
+    val extraTag: String = "",
+    val isFreeHitDelivery: Boolean = false
 )
 
 data class BatterMatchStats(
@@ -437,7 +441,8 @@ data class BatterMatchStats(
     val balls: Int = 0,
     val fours: Int = 0,
     val sixes: Int = 0,
-    val isOut: Boolean = false
+    val isOut: Boolean = false,
+    val howOut: String = ""
 ) {
     val strikeRate: Double
         get() = if (balls == 0) 0.0 else (runs * 100.0) / balls
@@ -449,7 +454,9 @@ data class BowlerMatchStats(
     val balls: Int = 0,
     val runsConceded: Int = 0,
     val wickets: Int = 0,
-    val maidens: Int = 0
+    val maidens: Int = 0,
+    val wides: Int = 0,
+    val noBalls: Int = 0
 ) {
     val oversText: String
         get() = "${balls / 6}.${balls % 6}"
@@ -466,7 +473,9 @@ data class StandingRow(
     val won: Int = 0,
     val lost: Int = 0,
     val points: Int = 0,
-    val netRunRate: Double = 0.0
+    val netRunRate: Double = 0.0,
+    val bonusPoints: Int = 0,
+    val ties: Int = 0
 )
 
 data class SeasonPlayerStat(
@@ -592,6 +601,45 @@ data class RecordsBookState(
     val hallOfFame: List<HallOfFameEntry> = emptyList()
 )
 
+
+data class ExtrasBreakdown(
+    val byes: Int = 0,
+    val legByes: Int = 0,
+    val wides: Int = 0,
+    val noBalls: Int = 0,
+    val penalty: Int = 0
+) {
+    val total: Int
+        get() = byes + legByes + wides + noBalls + penalty
+
+    val displayLine: String
+        get() = "$total (b $byes, lb $legByes, w $wides, nb $noBalls, p $penalty)"
+}
+
+data class InningsArchive(
+    val inningsNumber: Int,
+    val battingTeamCode: String,
+    val bowlingTeamCode: String,
+    val runs: Int,
+    val wickets: Int,
+    val oversText: String,
+    val declared: Boolean = false,
+    val extras: ExtrasBreakdown = ExtrasBreakdown(),
+    val battingCard: List<BatterMatchStats> = emptyList(),
+    val bowlingCard: List<BowlerMatchStats> = emptyList(),
+    val fallOfWickets: List<FallOfWicket> = emptyList()
+)
+
+enum class DismissalType(val code: String) {
+    BOWLED("b"),
+    CAUGHT("c"),
+    CAUGHT_AND_BOWLED("c & b"),
+    LBW("lbw"),
+    STUMPED("st"),
+    RUN_OUT("run out"),
+    HIT_WICKET("hit wkt")
+}
+
 data class TestInningsSummary(
     val inningsNumber: Int,
     val battingCode: String,
@@ -614,7 +662,8 @@ data class LiveAuctionState(
     val bidLog: List<String> = emptyList(),
     val soldBanner: String = "",
     val lastWelfareContributionCr: Double = 0.0,
-    val lastPlayerActualSalaryCr: Double = 0.0
+    val lastPlayerActualSalaryCr: Double = 0.0,
+    val isMiniAuctionNoRtm: Boolean = false
 )
 
 data class MatchState(
@@ -685,8 +734,55 @@ data class MatchState(
     val currentPartnershipRuns: Int = 0,
     val currentPartnershipBalls: Int = 0,
     val fallOfWickets: List<FallOfWicket> = emptyList(),
+    val extras: ExtrasBreakdown = ExtrasBreakdown(),
+    val freeHitActive: Boolean = false,
+    val lastOverBowlerId: String = "",
+    val bouncersThisOver: Int = 0,
+    val stopClockWarnings: Int = 0,
+    val powerSurgeActive: Boolean = false,
+    val powerSurgeUsed: Boolean = false,
+    val powerSurgeOversLeft: Int = 0,
+    val odiOneBallSelected: Boolean = false,
+    val odiSelectedBallType: String = "",
+    val concussionSubUsed: Boolean = false,
+    val nominatedConcussionSubId: String = "",
+    val tossCompleted: Boolean = false,
+    val tossResultText: String = "",
+    val selectedPlayingXiIds: List<String> = emptyList(),
+    val inningsArchives: List<InningsArchive> = emptyList(),
     val log: List<BallEvent> = emptyList()
 ) {
+    val maxOversPerBowler: Int
+        get() = when {
+            isSuperOver -> 1
+            matchFormat.isRedBall -> 999
+            maxOvers >= 50 -> 10
+            maxOvers >= 20 -> 4
+            maxOvers >= 10 -> 2
+            else -> 2
+        }
+
+    val maxBouncersPerOver: Int
+        get() = if (leagueId == LeagueId.ICC && !matchFormat.isRedBall && maxOvers <= 20) 1 else 2
+
+    val currentOverNum: Int
+        get() = (ballsBowled / 6) + 1
+
+    val powerplayLabel: String
+        get() = when {
+            matchFormat.isRedBall -> "TEST"
+            isSuperOver -> "SO"
+            powerSurgeActive -> "SURGE (2 OUT)"
+            leagueId == LeagueId.BBL && ballsBowled < 4 * 6 -> "PP (2 OUT)"
+            maxOvers >= 50 && ballsBowled < 10 * 6 -> "PP1 (2 OUT)"
+            maxOvers >= 50 && ballsBowled < 40 * 6 -> "PP2 (4 OUT)"
+            maxOvers >= 50 -> "PP3 (5 OUT)"
+            maxOvers >= 20 && ballsBowled < 6 * 6 -> "PP (2 OUT)"
+            maxOvers in 10..19 && ballsBowled < 3 * 6 -> "PP (2 OUT)"
+            maxOvers in 5..9 && ballsBowled < 2 * 6 -> "PP (2 OUT)"
+            overRatePenaltyActive -> if (leagueId == LeagueId.BBL) "PEN (2 OUT)" else "PEN (4 OUT)"
+            else -> "MID (5 OUT)"
+        }
     val oversDisplay: String
         get() = "${ballsBowled / 6}.${ballsBowled % 6}"
 
