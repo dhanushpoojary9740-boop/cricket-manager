@@ -90,7 +90,7 @@ fun TournamentScreen(
         // Sub-Tab Switcher
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Schedule", "Table", "Caps", "Teams").forEachIndexed { idx, label ->
+                listOf("Fix", "Table", "Caps", "Ranks", "Teams").forEachIndexed { idx, label ->
                     val active = subTab == idx
                     Box(
                         modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (active) StadiumPalette.BroadcastGold else StadiumPalette.CardSurface).border(1.dp, if (active) StadiumPalette.BroadcastGold else StadiumPalette.BorderSubtle, RoundedCornerShape(10.dp)).clickable { subTab = idx }.padding(vertical = 8.dp),
@@ -254,6 +254,38 @@ fun TournamentScreen(
                 }
             }
 
+            3 -> {
+                val teamRanks = MatchEngine.effectiveTeamRankings(state)
+                val (batRanks, bwlRanks, arRanks) = MatchEngine.topPlayerRankings(state)
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StadiumPalette.CardSurface).border(1.dp, StadiumPalette.BroadcastGold.copy(alpha = 0.65f), RoundedCornerShape(16.dp)).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("ICC & WORLD TEAM RANKINGS", color = StadiumPalette.BroadcastGold, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                        teamRanks.take(10).forEachIndexed { i, r ->
+                            val isUser = r.teamId == state.selectedTeamId
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(if (isUser) StadiumPalette.StadiumEmerald.copy(alpha = 0.16f) else Color.Transparent).padding(vertical = 3.dp, horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("${i + 1}. ${r.shortCode} — ${r.teamName}", color = Color.White, fontSize = 11.sp, fontWeight = if (isUser) FontWeight.Black else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text("${r.ratingPoints} pts", color = StadiumPalette.BroadcastGold, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                            }
+                        }
+                    }
+                }
+                item {
+                    RankBox("TOP RANKED BATTERS", batRanks, StadiumPalette.StadiumEmerald)
+                }
+                item {
+                    RankBox("TOP RANKED BOWLERS", bwlRanks, StadiumPalette.ElectricBlue)
+                }
+                item {
+                    RankBox("TOP ALL-ROUNDERS", arRanks, Color(0xFFC084FC))
+                }
+            }
+
             else -> {
                 items(leagueTeams) { team ->
                     val isSelected = team.id == state.selectedTeamId
@@ -263,7 +295,7 @@ fun TournamentScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        CricketJerseyView(team.jersey, captain.jerseyNumber, teamCode = team.shortCode, size = 54.dp)
+                        CricketJerseyView(MatchEngine.resolveTeamKit(state, team.id), captain.jerseyNumber, teamCode = team.shortCode, size = 54.dp)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(team.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("Capt: ${captain.name} • ${team.homeGround}", color = StadiumPalette.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -277,5 +309,21 @@ fun TournamentScreen(
             }
         }
         item { Spacer(modifier = Modifier.height(16.dp)) }
+    }
+}
+
+@Composable
+private fun RankBox(title: String, rows: List<com.cricketmanager.model.PlayerRankingRow>, color: Color) {
+    Column(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(StadiumPalette.CardSurface).border(1.dp, color.copy(alpha = 0.55f), RoundedCornerShape(16.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text(title, color = color, fontSize = 11.sp, fontWeight = FontWeight.Black)
+        rows.forEachIndexed { i, row ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("${i + 1}. ${row.playerName} (${row.teamCode})", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text("${row.ratingPoints} rtg", color = color, fontSize = 11.sp, fontWeight = FontWeight.Black)
+            }
+        }
     }
 }

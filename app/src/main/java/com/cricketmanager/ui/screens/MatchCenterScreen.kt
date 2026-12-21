@@ -92,6 +92,8 @@ fun MatchCenterScreen(
 
     val battingTeam = if (isUserBatting) homeTeam else awayTeam
     val bowlingTeam = if (isUserBatting) awayTeam else homeTeam
+    val battingKit = MatchEngine.resolveTeamKit(state, battingTeam.id)
+    val bowlingKit = MatchEngine.resolveTeamKit(state, bowlingTeam.id)
 
     val strikerRow = match.batterScorecard.firstOrNull { it.playerId == striker.id }
     val nonStrikerRow = match.batterScorecard.firstOrNull { it.playerId == nonStriker.id }
@@ -163,9 +165,9 @@ fun MatchCenterScreen(
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
-                                Color(battingTeam.jersey.primaryHex).copy(alpha = 0.44f),
+                                Color(battingKit.primaryHex).copy(alpha = 0.44f),
                                 StadiumPalette.CardSurface,
-                                Color(bowlingTeam.jersey.primaryHex).copy(alpha = 0.36f)
+                                Color(bowlingKit.primaryHex).copy(alpha = 0.36f)
                             )
                         )
                     )
@@ -205,7 +207,7 @@ fun MatchCenterScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CricketJerseyView(battingTeam.jersey, striker.jerseyNumber, teamCode = battingTeam.shortCode, size = 50.dp)
+                            CricketJerseyView(battingKit, striker.jerseyNumber, teamCode = battingTeam.shortCode, size = 50.dp)
                             Column {
                                 Text("${battingTeam.shortCode} vs ${bowlingTeam.shortCode}", color = StadiumPalette.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 Text("${match.runs}/${match.wickets}", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
@@ -213,7 +215,7 @@ fun MatchCenterScreen(
                             }
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            CricketJerseyView(bowlingTeam.jersey, currentBowler.jerseyNumber, teamCode = bowlingTeam.shortCode, size = 40.dp)
+                            CricketJerseyView(bowlingKit, currentBowler.jerseyNumber, teamCode = bowlingTeam.shortCode, size = 40.dp)
                             Text(
                                 text = if (match.inningsNumber == 2) "TARGET ${match.target}" else "PROJ ${match.projectedScore}",
                                 color = StadiumPalette.BroadcastGold,
@@ -274,8 +276,8 @@ fun MatchCenterScreen(
                 pendingDrs = tactics.pendingDrs,
                 drsOverlayActive = tactics.drsOverlayActive,
                 lastDrsVerdict = tactics.lastDrsVerdict,
-                battingKit = battingTeam.jersey,
-                bowlingKit = bowlingTeam.jersey,
+                battingKit = battingKit,
+                bowlingKit = bowlingKit,
                 stadiumLabel = match.stadiumName,
                 activeRefreshHz = activeRefreshHz
             )

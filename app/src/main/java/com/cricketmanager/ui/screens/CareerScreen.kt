@@ -45,6 +45,7 @@ fun CareerScreen(
 ) {
     val player = state.careerPlayer
     val team = RealCricketDatabase.getTeamById(state.selectedTeamId)
+    val teamKit = MatchEngine.resolveTeamKit(state, team.id)
     val strikeRate = if (player.careerBalls == 0) 0.0 else (player.careerRuns * 100.0) / player.careerBalls
 
     var nameInput by remember(player.name) { mutableStateOf(player.name) }
@@ -63,7 +64,7 @@ fun CareerScreen(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                Color(team.jersey.primaryHex).copy(alpha = 0.52f),
+                                Color(teamKit.primaryHex).copy(alpha = 0.52f),
                                 StadiumPalette.CardSurface
                             )
                         )
@@ -77,7 +78,7 @@ fun CareerScreen(
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     CricketJerseyView(
-                        kit = team.jersey,
+                        kit = teamKit,
                         jerseyNumber = player.jerseyNumber,
                         playerLastName = player.name.substringAfterLast(" "),
                         size = 96.dp,

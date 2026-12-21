@@ -47,6 +47,7 @@ fun FranchiseAuctionScreen(
     onReset: () -> Unit
 ) {
     val activeTeam = RealCricketDatabase.getTeamById(state.selectedTeamId)
+    val activeKit = MatchEngine.resolveTeamKit(state, activeTeam.id)
     val squad = MatchEngine.activeBattingOrder(state)
     val overseasCount = squad.count { it.isOverseas }
     val auc = state.liveAuction
@@ -77,14 +78,14 @@ fun FranchiseAuctionScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(Color(activeTeam.jersey.primaryHex).copy(alpha = 0.28f))
-                    .border(1.2.dp, Color(activeTeam.jersey.trimHex).copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+                    .background(Color(activeKit.primaryHex).copy(alpha = 0.28f))
+                    .border(1.2.dp, Color(activeKit.trimHex).copy(alpha = 0.7f), RoundedCornerShape(18.dp))
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 CricketJerseyView(
-                    kit = activeTeam.jersey,
+                    kit = activeKit,
                     jerseyNumber = state.careerPlayer.jerseyNumber,
                     teamCode = activeTeam.shortCode,
                     size = 64.dp
@@ -331,7 +332,7 @@ fun FranchiseAuctionScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 CricketJerseyView(
-                    kit = activeTeam.jersey,
+                    kit = activeKit,
                     jerseyNumber = player.jerseyNumber,
                     playerLastName = lastName,
                     size = 46.dp,
