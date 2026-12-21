@@ -57,7 +57,14 @@ import com.cricketmanager.model.MatchState
 import com.cricketmanager.model.ShotAggression
 import com.cricketmanager.model.ShotDirection
 import com.cricketmanager.ui.components.CricketJerseyView
+import com.cricketmanager.nativeengine.MonteCarloForecast
+import com.cricketmanager.nativeengine.NativePhysicsBridge
 import com.cricketmanager.ui.components.LivePitchArena
+import com.cricketmanager.ui.gl.Camera3DMode
+import com.cricketmanager.ui.gl.StadiumGlArena
+import com.cricketmanager.ui.gl.StadiumGlSceneData
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.cricketmanager.ui.components.MatchAnalyticsPanel
 import com.cricketmanager.ui.components.TimingMeterBar
 import com.cricketmanager.ui.theme.StadiumPalette
@@ -116,6 +123,8 @@ fun MatchCenterScreen(
     var showDesignatedPicker by remember { mutableStateOf(false) }
     var showConcussionSheet by remember { mutableStateOf(false) }
     var selectedScorecardTab by remember { mutableStateOf(-1) }
+    var arenaMode by remember { mutableStateOf("3D") }
+    var mcForecast by remember { mutableStateOf<MonteCarloForecast?>(null) }
 
     val latestState by rememberUpdatedState(state)
 
@@ -147,7 +156,13 @@ fun MatchCenterScreen(
             if (isUserBatting) chaseProb else (1f - chaseProb)
         }
     }
-    val winProb by animateFloatAsState(rawWinProb, tween(400), label = "winProb")
+    LaunchedEffect(match.animationSeq, match.inningsNumber, match.runs, match.wickets, match.ballsBowled) {
+        mcForecast = withContext(Dispatchers.Default) {
+            MatchEngine.forecastMatch(state, iterations = 1500)
+        }
+    }
+    val effectiveWinProb = mcForecast?.userWinProb ?: rawWinProb
+    val winProb by animateFloatAsState(effectiveWinProb, tween(400), label = "winProb")
 
     fun dispatchState(next: GameState) {
         onUpdate(next)
@@ -258,6 +273,14 @@ fun MatchCenterScreen(
                         color = Color(MatchEngine.resolveTeamKit(state, homeTeam.id).primaryHex),
                         trackColor = Color(MatchEngine.resolveTeamKit(state, awayTeam.id).primaryHex).copy(alpha = 0.65f)
                     )
+                    mcForecast?.let { fc ->
+                        Text(
+                            text = "${if (fc.fromNativeCpp) "C++20 MC" else "RK4 MC"} (${fc.iterationsRun} sims) • P10–P90: ${fc.p10Score.toInt()}–${fc.p90Score.toInt()} • Tie ${(fc.tieProb * 100f).toInt()}%",
+                            color = StadiumPalette.ElectricBlue,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -300,25 +323,135 @@ fun MatchCenterScreen(
             }
         }
 
-        // 2. 90fps Live Stadium Canvas (9 Visual Moving Fielders + DRS Hawk-Eye 3D)
+        // 2. OpenGL ES 3.0 / GLSL 3D Stadium & Hawk-Eye Arena (C++20 RK4 Powered) + 2D Canvas Toggle
         item {
-            LivePitchArena(
-                lastEvent = match.lastEvent,
-                animationSeq = match.animationSeq,
-                wagonShots = match.wagonShots,
-                hawkEyeHistory = match.hawkEyeHistory,
-                fieldPreset = tactics.fieldPreset,
-                weather = tactics.weather,
-                pitchWear = tactics.pitchWear,
-                rainActive = match.rainInterrupted,
-                pendingDrs = tactics.pendingDrs,
-                drsOverlayActive = tactics.drsOverlayActive,
-                lastDrsVerdict = tactics.lastDrsVerdict,
-                battingKit = battingKit,
-                bowlingKit = bowlingKit,
-                stadiumLabel = match.stadiumName,
-                activeRefreshHz = activeRefreshHz
-            )
+            val activeCam = when {
+                tactics.pendingDrs != null || tactics.drsOverlayActive -> Camera3DMode.HAWKEYE
+                arenaMode == "BOWL" -> Camera3DMode.BOWLER
+                arenaMode == "HAWK" -> Camera3DMode.HAWKEYE
+                else -> Camera3DMode.BROADCAST
+            }
+            val del3D = MatchEngine.latestDelivery3D
+            val shot3D = MatchEngine.latestShot3D
+            val show3D = arenaMode != "2D"
+
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(254.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (show3D) Color.Transparent else Color(0xFF060B15))
+                        .border(1.dp, if (tactics.pendingDrs != null) StadiumPalette.LiveRed else StadiumPalette.BorderSubtle, RoundedCornerShape(18.dp))
+                ) {
+                    if (show3D) {
+                        StadiumGlArena(
+                            sceneData = StadiumGlSceneData(
+                                cameraMode = activeCam,
+                                animationSeq = match.animationSeq,
+                                deliveryTrajXyz = del3D?.trajXyz,
+                                deliveryPointCount = del3D?.pointCount ?: 0,
+                                shotTrajXyz = shot3D?.trajXyz,
+                                shotPointCount = shot3D?.pointCount ?: 0,
+                                wagonShots = match.wagonShots,
+                                fieldPreset = tactics.fieldPreset,
+                                battingKit = battingKit,
+                                bowlingKit = bowlingKit,
+                                weather = tactics.weather,
+                                pitchWear = tactics.pitchWear,
+                                rainActive = match.rainInterrupted,
+                                lastRuns = match.lastEvent?.runsScored ?: 0,
+                                lastIsWicket = match.lastEvent?.isWicket ?: false,
+                                bounceX = del3D?.bounceX ?: 0f,
+                                bounceZ = del3D?.bounceZ ?: -2f
+                            ),
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        LivePitchArena(
+                            lastEvent = match.lastEvent,
+                            animationSeq = match.animationSeq,
+                            wagonShots = match.wagonShots,
+                            hawkEyeHistory = match.hawkEyeHistory,
+                            fieldPreset = tactics.fieldPreset,
+                            weather = tactics.weather,
+                            pitchWear = tactics.pitchWear,
+                            rainActive = match.rainInterrupted,
+                            pendingDrs = tactics.pendingDrs,
+                            drsOverlayActive = tactics.drsOverlayActive,
+                            lastDrsVerdict = tactics.lastDrsVerdict,
+                            battingKit = battingKit,
+                            bowlingKit = bowlingKit,
+                            stadiumLabel = match.stadiumName,
+                            activeRefreshHz = activeRefreshHz
+                        )
+                    }
+
+                    // Overlay HUD: Live Engine Tag + Camera Switcher
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 9.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (show3D) "GLES3 • ${if (NativePhysicsBridge.isNativeLoaded) "C++20" else "RK4"} • ${activeRefreshHz}Hz" else "2D • ${activeRefreshHz}Hz",
+                            color = StadiumPalette.BroadcastGold,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Black,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xBB060A13))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xCC060A13))
+                                .padding(2.dp)
+                        ) {
+                            listOf("3D", "BOWL", "HAWK", "2D").forEach { mode ->
+                                val active = arenaMode == mode
+                                Text(
+                                    text = mode,
+                                    color = if (active) Color(0xFF060A13) else Color.White,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Black,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(if (active) StadiumPalette.BroadcastGold else Color.Transparent)
+                                        .clickable { arenaMode = mode }
+                                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Bottom physics telemetry bar
+                    val physLine = when {
+                        tactics.pendingDrs != null -> "DRS • ${tactics.pendingDrs.pitchingLabel} • ${tactics.pendingDrs.impactLabel} • ${tactics.pendingDrs.wicketsLabel}"
+                        match.lastCarryMeters > 10f -> "Carry ${String.format(Locale.US, "%.1f", match.lastCarryMeters)}m • Apex ${String.format(Locale.US, "%.1f", match.lastApexMeters)}m • Drag to orbit"
+                        match.lastEvent != null -> "${String.format(Locale.US, "%.1f", match.lastEvent.speedKmh)} km/h • Dev ${String.format(Locale.US, "%+.1f", match.lastDeviationDeg)}° • Drag to orbit"
+                        else -> "${match.stadiumName} • Drag horizontally to orbit 3D camera"
+                    }
+                    Text(
+                        text = physLine,
+                        color = if (tactics.pendingDrs != null) StadiumPalette.BroadcastGold else Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 6.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xBC060A13))
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
+            }
         }
 
         // 2a. Rain/DLS, Over-Rate Penalty & 4-Innings Test Score Strip

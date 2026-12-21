@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.sp
 import com.cricketmanager.data.RealCricketDatabase
 import com.cricketmanager.engine.MatchEngine
 import com.cricketmanager.model.GameState
+import com.cricketmanager.model.MatchHistoryEntry
+import com.cricketmanager.nativeengine.NativePhysicsBridge
 import com.cricketmanager.ui.components.CricketJerseyView
 import com.cricketmanager.ui.theme.StadiumPalette
 import java.util.Locale
@@ -41,6 +43,9 @@ import java.util.Locale
 @Composable
 fun CareerScreen(
     state: GameState,
+    matchHistory: List<MatchHistoryEntry> = emptyList(),
+    archivedMatchesCount: Int = 0,
+    loggedBallsCount: Int = 0,
     onUpdate: (GameState) -> Unit
 ) {
     val player = state.careerPlayer
@@ -224,6 +229,34 @@ fun CareerScreen(
                     )
                 ) {
                     Text("SAVE PLAYER PROFILE", fontWeight = FontWeight.Black)
+                }
+            }
+        }
+
+        // Native Engine & SQLite Career Archive
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(StadiumPalette.CardSurface)
+                    .border(1.dp, StadiumPalette.ElectricBlue.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("NATIVE ENGINE & SQLITE DATABASE", color = StadiumPalette.ElectricBlue, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                Text("Physics: ${NativePhysicsBridge.engineBadge}", color = StadiumPalette.NeonTurf, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("SQLite Records: $archivedMatchesCount matches archived • $loggedBallsCount balls logged", color = StadiumPalette.TextMuted, fontSize = 10.sp)
+                if (matchHistory.isEmpty()) {
+                    Text("Complete a match to archive full results in SQLite!", color = StadiumPalette.TextMuted, fontSize = 10.sp)
+                } else {
+                    matchHistory.take(8).forEach { h ->
+                        Text(
+                            text = "S${h.seasonNumber} ${h.leagueLabel} (${h.formatLabel}): ${h.homeCode} ${h.userRuns}/${h.userWickets} vs ${h.awayCode} ${h.oppRuns}/${h.oppWickets} • ${if (h.won) "W" else "L"}",
+                            color = if (h.won) Color.White else StadiumPalette.TextMuted,
+                            fontSize = 10.sp
+                        )
+                    }
                 }
             }
         }
