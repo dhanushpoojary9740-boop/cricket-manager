@@ -75,6 +75,7 @@ fun LivePitchArena(
     fieldPreset: FieldPreset,
     weather: WeatherCondition,
     pitchWear: Int,
+    rainActive: Boolean = false,
     pendingDrs: DrsPendingReview?,
     drsOverlayActive: Boolean,
     lastDrsVerdict: String,
@@ -377,6 +378,19 @@ fun LivePitchArena(
                                 drawCircle(sp.color.copy(alpha = burstAlpha), sp.radius * burstAlpha, Offset(origin.x + cos(sp.angleRad) * dist, origin.y + sin(sp.angleRad) * dist))
                             }
                         }
+                    }
+                }
+                // Optional live rain streak overlay during rain interruptions
+                if (rainActive) {
+                    for (i in 0..34) {
+                        val rxDrop = ((i * 53f + ambientPhase * 90f) % w)
+                        val ryDrop = ((i * 37f + ambientPhase * 220f) % h)
+                        drawLine(
+                            color = Color(0xFFBAE6FD).copy(alpha = 0.45f),
+                            start = Offset(rxDrop, ryDrop),
+                            end = Offset(rxDrop - 6f, ryDrop + 16f),
+                            strokeWidth = 1.4f
+                        )
                     }
                 }
             }
