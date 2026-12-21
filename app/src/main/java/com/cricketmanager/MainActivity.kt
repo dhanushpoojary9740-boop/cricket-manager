@@ -43,6 +43,8 @@ import com.cricketmanager.model.GameState
 import com.cricketmanager.ui.screens.CareerScreen
 import com.cricketmanager.ui.screens.FranchiseAuctionScreen
 import com.cricketmanager.ui.screens.MatchCenterScreen
+import com.cricketmanager.engine.MatchEngine
+import com.cricketmanager.ui.screens.StudioEditorScreen
 import com.cricketmanager.ui.screens.TournamentScreen
 import com.cricketmanager.ui.theme.StadiumPalette
 import java.util.Locale
@@ -109,6 +111,7 @@ private fun CricketProApp(
     }
 
     val activeClub = RealCricketDatabase.getTeamById(gameState.selectedTeamId)
+    val activeKit = MatchEngine.resolveTeamKit(gameState, activeClub.id)
 
     Scaffold(
         containerColor = StadiumPalette.DeepObsidian,
@@ -143,8 +146,8 @@ private fun CricketProApp(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(activeClub.jersey.primaryHex).copy(alpha = 0.28f))
-                            .border(1.dp, Color(activeClub.jersey.trimHex), RoundedCornerShape(10.dp))
+                            .background(Color(activeKit.primaryHex).copy(alpha = 0.28f))
+                            .border(1.dp, Color(activeKit.trimHex), RoundedCornerShape(10.dp))
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
@@ -166,6 +169,7 @@ private fun CricketProApp(
                     "LIVE" to "Match",
                     "CUP" to "Season",
                     "BID" to "Auction",
+                    "EDIT" to "Studio",
                     "PRO" to "Career"
                 )
                 tabs.forEachIndexed { index, (badge, title) ->
@@ -242,6 +246,27 @@ private fun CricketProApp(
                         )
                     },
                     onReset = { updateState(repo.reset()) }
+                )
+                3 -> StudioEditorScreen(
+                    state = gameState,
+                    hasBackup = repo.hasBackupSlot(),
+                    onExportJson = { repo.exportJson(gameState) },
+                    onImportJson = { raw ->
+                        val restored = repo.importJson(raw)
+                        if (restored != null) {
+                            gameState = restored
+                            true
+                        } else false
+                    },
+                    onSaveBackup = { repo.saveBackupSlot(gameState) },
+                    onRestoreBackup = {
+                        val restored = repo.loadBackupSlot()
+                        if (restored != null) {
+                            gameState = restored
+                            true
+                        } else false
+                    },
+                    onUpdate = ::updateState
                 )
                 else -> CareerScreen(gameState, ::updateState)
             }
