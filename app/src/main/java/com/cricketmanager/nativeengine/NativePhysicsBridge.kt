@@ -52,7 +52,32 @@ data class MonteCarloForecast(
     val fromNativeCpp: Boolean
 )
 
+data class AiFixtureOutcome(
+    val runsA: Int,
+    val wktsA: Int,
+    val ballsA: Int,
+    val runsB: Int,
+    val wktsB: Int,
+    val ballsB: Int,
+    val winner: Int, // 0=A, 1=B, 2=Tie
+    val bonusPointWinner: Boolean,
+    val aBatRuns: IntArray,
+    val aBatBalls: IntArray,
+    val aBwlWkts: IntArray,
+    val aBwlRuns: IntArray,
+    val aBwlBalls: IntArray,
+    val bBatRuns: IntArray,
+    val bBatBalls: IntArray,
+    val bBwlWkts: IntArray,
+    val bBwlRuns: IntArray,
+    val bBwlBalls: IntArray,
+    val fromNativeCpp: Boolean
+)
+
 object NativePhysicsBridge {
+    private const val AI_TEAM_SIZE = 11
+    private const val AI_HEADER = 8
+    private const val AI_TOTAL = AI_HEADER + AI_TEAM_SIZE * 10
     private const val MAX_TRAJ_POINTS = 48
 
     val isNativeLoaded: Boolean = try {
@@ -90,6 +115,21 @@ object NativePhysicsBridge {
         spinRpm: Float,
         weather: Int
     ): FloatArray
+
+    private external fun nativeSimulateAiMatch(
+        batA: IntArray,
+        bwlA: IntArray,
+        paceA: IntArray,
+        batB: IntArray,
+        bwlB: IntArray,
+        paceB: IntArray,
+        maxOvers: Int,
+        pitchType: Int,
+        weather: Int,
+        isSa20: Int,
+        isTest: Int,
+        seed: Long
+    ): IntArray
 
     private external fun nativeRunMonteCarlo(
         runs: Int,
@@ -342,4 +382,129 @@ object NativePhysicsBridge {
         val spread = max(6f, remBalls * 0.25f)
         return MonteCarloForecast(win, 0.02f, expScore, (expScore - spread).coerceAtLeast(runs.toFloat()), expScore, expScore + spread, 256, false)
     }
+
+    fun simulateAiFixture(
+        batA: IntArray,
+        bwlA: IntArray,
+        paceA: IntArray,
+        batB: IntArray,
+        bwlB: IntArray,
+        paceB: IntArray,
+        maxOvers: Int,
+        pitchType: Int,
+        weather: Int,
+        isSa20: Boolean,
+        isTest: Boolean,
+        seed: Long = System.nanoTime()
+    ): AiFixtureOutcome {
+        if (isNativeLoaded) {
+            val raw = runCatching {
+                nativeSimulateAiMatch(
+                    batA, bwlA, paceA, batB, bwlB, paceB,
+                    maxOvers, pitchType, weather,
+                    if (isSa20) 1 else 0,
+                    if (isTest) 1 else 0,
+                    seed
+                )
+            }.getOrNull()
+            if (raw != null && raw.size >= AI_TOTAL) {
+                fun slice(idx: Int): IntArray = IntArray(AI_TEAM_SIZE) { raw[AI_HEADER + idx * AI_TEAM_SIZE + it] }
+                return AiFixtureOutcome(
+                    runsA = raw[0], wktsA = raw[1], ballsA = raw[2],
+                    runsB = raw[3], wktsB = raw[4], ballsB = raw[5],
+                    winner = raw[6],
+                    bonusPointWinner = raw[7] == 1,
+                    aBatRuns = slice(0), aBatBalls = slice(1),
+                    aBwlWkts = slice(2), aBwlRuns = slice(3), aBwlBalls = slice(4),
+                    bBatRuns = slice(5), bBatBalls = slice(6),
+                    bBwlWkts = slice(7), bBwlRuns = slice(8), bBwlBalls = slice(9),
+                    fromNativeCpp = true
+                )
+            }
+        }
+        return simulateAiFixtureFallback(batA, bwlA, paceA, batB, bwlB, paceB, maxOvers, pitchType, weather, isSa20, isTest, seed)
+    }
+
+    private fun simulateAiFixtureFallback(
+        batA: IntArray, bwlA: IntArray, paceA: IntArray,
+        batB: IntArray, bwlB: IntArray, paceB: IntArray,
+        maxOvers: Int, pitchType: Int, weather: Int,
+        isSa20: Boolean, isTest: Boolean, seed: Long
+    ): AiFixtureOutcome {
+        val rng = Random(seed)
+        val aBatR = IntArray(AI_TEAM_SIZE); val aBatB = IntArray(AI_TEAM_SIZE)
+        val aBwlW = IntArray(AI_TEAM_SIZE); val aBwlR = IntArray(AI_TEAM_SIZE); val aBwlB = IntArray(AI_TEAM_SIZE)
+        val bBatR = IntArray(AI_TEAM_SIZE); val bBatB = IntArray(AI_TEAM_SIZE)
+        val bBwlW = IntArray(AI_TEAM_SIZE); val bBwlR = IntArray(AI_TEAM_SIZE); val bBwlB = IntArray(AI_TEAM_SIZE)
+
+        fun simInn(bat: IntArray, bwl: IntArray, pace: IntArray, innNum: Int, target: Int, br: IntArray, bb: IntArray, bw: IntArray, brc: IntArray, bbc: IntArray): Triple<Int, Int, Int> {
+            val ov = maxOvers.coerceIn(1, 90)
+            val maxBalls = ov * 6
+            val maxOvBwl = if (isTest) 30 else max(1, (ov + 4) / 5)
+            val order = (0 until AI_TEAM_SIZE).sortedByDescending { bwl.getOrElse(it) { 60 } }
+            val activeBwl = min(AI_TEAM_SIZE, if (ov >= 20) 5 else 4)
+            var s = 0; var ns = 1; var nb = 2; var r = 0; var w = 0; var lastB = -1; var curB = order[0]; var legal = 0
+            val pBat = when (pitchType) { 0 -> 10; 1 -> -6; 2 -> -7; else -> 2 }
+            val pPace = when (pitchType) { 0 -> -4; 1 -> 12; 2 -> -3; else -> 3 }
+            val pSpin = when (pitchType) { 0 -> -4; 1 -> -3; 2 -> 13; else -> 3 }
+            val tempo = if (isTest) 0.36f else 1.0f
+            val wktCalm = if (isTest) 0.34f else 1.0f
+
+            var b = 0
+            while (b < maxBalls && w < AI_TEAM_SIZE - 1) {
+                if (b % 6 == 0) {
+                    val start = (b / 6) % activeBwl
+                    curB = (0 until activeBwl).map { order[(start + it) % activeBwl] }
+                        .firstOrNull { it != lastB && (bbc[it] / 6) < maxOvBwl }
+                        ?: if (order[0] != lastB) order[0] else order[1]
+                }
+                val isPace = (pace.getOrElse(curB) { 1 }) != 0
+                val gap = ((bat.getOrElse(s) { 75 } + pBat).coerceIn(25, 99) - (bwl.getOrElse(curB) { 65 } + if (isPace) pPace else pSpin).coerceIn(25, 99)) / 100f
+                val prog = b.toFloat() / maxBalls
+                val agg = if (innNum == 2 && target > 0) {
+                    val rrr = (target - r).coerceAtLeast(0) / max(0.167f, (maxBalls - b) / 6f)
+                    when { rrr > 11.5f -> 1.38f; rrr > 9.2f -> 1.20f; rrr < 6.5f -> 0.94f; else -> 1.0f }
+                } else if (!isTest && prog > 0.72f) 1.24f else if (!isTest && prog < 0.30f) 1.10f else 1.0f
+
+                val pW = (0.046f - gap * 0.036f).coerceIn(0.014f, 0.135f) * (0.72f + agg * 0.30f) * (if (weather == 1 && isPace) 1.16f else 1f) * wktCalm
+                val p6 = (0.052f + gap * 0.050f).coerceIn(0.015f, 0.19f) * agg * tempo * (if (weather == 2 && !isPace && innNum == 2) 1.16f else 1f)
+                val p4 = (0.112f + gap * 0.062f).coerceIn(0.045f, 0.26f) * agg * tempo * (if (weather == 2 && !isPace && innNum == 2) 1.16f else 1f)
+                val p2 = 0.10f * tempo
+                val p1 = 0.34f
+
+                if (rng.nextFloat() < 0.032f) {
+                    r += 1; brc[curB] += 1
+                    if (innNum == 2 && target > 0 && r >= target) break
+                    continue
+                }
+                b++; legal++; bb[s]++; bbc[curB]++
+                val u = rng.nextFloat()
+                if (u < pW) {
+                    w++; bw[curB]++
+                    if (nb < AI_TEAM_SIZE) s = nb++
+                } else {
+                    val sc = when { u < pW + p6 -> 6; u < pW + p6 + p4 -> 4; u < pW + p6 + p4 + p2 -> 2; u < pW + p6 + p4 + p2 + p1 -> 1; else -> 0 }
+                    r += sc; br[s] += sc; brc[curB] += sc
+                    if (sc % 2 == 1) { val t = s; s = ns; ns = t }
+                }
+                if (innNum == 2 && target > 0 && r >= target) break
+                if (legal % 6 == 0) { lastB = curB; val t = s; s = ns; ns = t }
+            }
+            return Triple(r, w, legal)
+        }
+
+        val (ra, wa, ba) = simInn(batA, bwlB, paceB, 1, 0, aBatR, aBatB, bBwlW, bBwlR, bBwlB)
+        val (rb, wb, bb) = simInn(batB, bwlA, paceA, 2, ra + 1, bBatR, bBatB, aBwlW, aBwlR, aBwlB)
+        val win = when { ra > rb -> 0; rb > ra -> 1; else -> 2 }
+        var bp = false
+        if (isSa20 && win != 2) {
+            val full = max(6, maxOvers * 6)
+            val eA = if (wa >= AI_TEAM_SIZE - 1) full else max(1, ba)
+            val eB = if (wb >= AI_TEAM_SIZE - 1) full else max(1, bb)
+            val rrA = ra / (eA / 6f); val rrB = rb / (eB / 6f)
+            bp = (win == 0 && rrB > 0f && rrA >= 1.25f * rrB) || (win == 1 && rrA > 0f && rrB >= 1.25f * rrA)
+        }
+        return AiFixtureOutcome(ra, wa, ba, rb, wb, bb, win, bp, aBatR, aBatB, aBwlW, aBwlR, aBwlB, bBatR, bBatB, bBwlW, bBwlR, bBwlB, false)
+    }
+
 }
