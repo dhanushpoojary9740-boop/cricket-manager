@@ -94,4 +94,47 @@ DeliveryResult SolveDeliveryRK4(const DeliveryInput& in) noexcept;
 ShotResult SolveShotProjectileRK4(const ShotInput& in) noexcept;
 MonteCarloResult RunMonteCarlo(const MonteCarloInput& in) noexcept;
 
+
+constexpr int kAiTeamSize = 11;
+constexpr int kAiPackHeader = 8;
+constexpr int kAiPackTotal = kAiPackHeader + kAiTeamSize * 5 * 2; // 8 + 110 = 118 ints
+
+struct AiFixtureInput {
+    int bat_a[kAiTeamSize];
+    int bwl_a[kAiTeamSize];
+    int pace_a[kAiTeamSize];
+    int bat_b[kAiTeamSize];
+    int bwl_b[kAiTeamSize];
+    int pace_b[kAiTeamSize];
+    int max_overs;
+    int pitch_type;   // 0=Flat, 1=Green, 2=Dusty, 3=Balanced
+    int weather;      // 0=Sunny, 1=Overcast, 2=Humid/Dew
+    int is_sa20;      // 1 = bonus point if RR_winner >= 1.25 * RR_loser
+    int is_test;      // 1 = red-ball scoring tempo
+    uint64_t seed;
+};
+
+struct AiFixtureResult {
+    int runs_a;
+    int wkts_a;
+    int balls_a;
+    int runs_b;
+    int wkts_b;
+    int balls_b;
+    int winner;             // 0=A, 1=B, 2=Tie
+    int bonus_point_winner; // 1 if SA20 bonus earned
+    int a_bat_runs[kAiTeamSize];
+    int a_bat_balls[kAiTeamSize];
+    int a_bwl_wkts[kAiTeamSize];
+    int a_bwl_runs[kAiTeamSize];
+    int a_bwl_balls[kAiTeamSize];
+    int b_bat_runs[kAiTeamSize];
+    int b_bat_balls[kAiTeamSize];
+    int b_bwl_wkts[kAiTeamSize];
+    int b_bwl_runs[kAiTeamSize];
+    int b_bwl_balls[kAiTeamSize];
+};
+
+AiFixtureResult SimulateFixtureAIMatch(const AiFixtureInput& in) noexcept;
+
 } // namespace cricket_native

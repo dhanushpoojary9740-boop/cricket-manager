@@ -386,4 +386,212 @@ MonteCarloResult RunMonteCarlo(const MonteCarloInput& in) noexcept {
     return out;
 }
 
+
+namespace {
+
+void SimulateSingleInningsAI(
+    const int bat_ratings[kAiTeamSize],
+    const int bwl_ratings[kAiTeamSize],
+    const int bwl_is_pace[kAiTeamSize],
+    int max_overs,
+    int pitch_type,
+    int weather,
+    int is_test,
+    int innings_num,
+    int target,
+    int& out_runs,
+    int& out_wkts,
+    int& out_balls,
+    int bat_runs[kAiTeamSize],
+    int bat_balls[kAiTeamSize],
+    int bwl_wkts[kAiTeamSize],
+    int bwl_runs[kAiTeamSize],
+    int bwl_balls[kAiTeamSize],
+    SplitMix64& rng
+) noexcept {
+    const int overs_clamped = std::max(1, std::min(90, max_overs));
+    const int max_balls = overs_clamped * 6;
+    const int max_overs_per_bowler = (is_test != 0) ? 30 : std::max(1, (overs_clamped + 4) / 5);
+
+    // Choose top 5 bowlers sorted by bowling skill (indices into bowling team)
+    std::array<int, kAiTeamSize> bowl_order{};
+    for (int i = 0; i < kAiTeamSize; ++i) bowl_order[i] = i;
+    std::sort(bowl_order.begin(), bowl_order.end(), [&](int x, int y) {
+        return bwl_ratings[x] > bwl_ratings[y];
+    });
+    const int active_bowlers = std::min(kAiTeamSize, (overs_clamped >= 20) ? 5 : 4);
+
+    int striker = 0;
+    int non_striker = 1;
+    int next_bat = 2;
+    int runs = 0;
+    int wkts = 0;
+    int last_bowler = -1;
+    int cur_bowler = bowl_order[0];
+    int balls = 0;
+
+    // Pitch bonuses matching MatchEngine.kt
+    const int pitch_bat_b = (pitch_type == 0) ? 10 : ((pitch_type == 1) ? -6 : ((pitch_type == 2) ? -7 : 2));
+    const int pitch_pace_b = (pitch_type == 0) ? -4 : ((pitch_type == 1) ? 12 : ((pitch_type == 2) ? -3 : 3));
+    const int pitch_spin_b = (pitch_type == 0) ? -4 : ((pitch_type == 1) ? -3 : ((pitch_type == 2) ? 13 : 3));
+
+    const float test_tempo = (is_test != 0) ? 0.36f : 1.0f;
+    const float test_wkt_calm = (is_test != 0) ? 0.34f : 1.0f;
+
+    for (int b = 0; b < max_balls && wkts < kAiTeamSize - 1; ++b) {
+        if (b % 6 == 0) {
+            // Pick an eligible bowler who didn't bowl last over and is under quota
+            int chosen = -1;
+            int start_slot = (b / 6) % active_bowlers;
+            for (int k = 0; k < active_bowlers; ++k) {
+                const int cand = bowl_order[(start_slot + k) % active_bowlers];
+                if (cand != last_bowler && (bwl_balls[cand] / 6) < max_overs_per_bowler) {
+                    chosen = cand;
+                    break;
+                }
+            }
+            if (chosen < 0) {
+                chosen = (bowl_order[0] != last_bowler) ? bowl_order[0] : bowl_order[1];
+            }
+            cur_bowler = chosen;
+        }
+
+        const bool is_pace = (bwl_is_pace[cur_bowler] != 0);
+        const int b_skill = std::max(25, std::min(99, bat_ratings[striker] + pitch_bat_b));
+        const int bw_bonus = is_pace ? pitch_pace_b : pitch_spin_b;
+        const int bw_skill = std::max(25, std::min(99, bwl_ratings[cur_bowler] + bw_bonus));
+        const float gap = static_cast<float>(b_skill - bw_skill) / 100.0f;
+
+        const float progress = static_cast<float>(b) / static_cast<float>(max_balls);
+        const bool is_pp = (is_test == 0) && (progress < 0.30f);
+        const bool is_death = (is_test == 0) && (progress > 0.72f);
+
+        float agg = 1.0f;
+        if (innings_num == 2 && target > 0) {
+            const float rem_overs = std::max(0.167f, static_cast<float>(max_balls - b) / 6.0f);
+            const float rrr = static_cast<float>(std::max(0, target - runs)) / rem_overs;
+            if (rrr > 11.5f) agg = 1.38f;
+            else if (rrr > 9.2f) agg = 1.20f;
+            else if (rrr < 6.5f) agg = 0.94f;
+        } else if (is_pp) {
+            agg = 1.10f;
+        } else if (is_death) {
+            agg = 1.24f;
+        }
+
+        const float swing_wkt = (weather == 1 && is_pace) ? 1.16f : 1.0f;
+        const float dew_bdy = (weather == 2 && !is_pace && innings_num == 2) ? 1.16f : 1.0f;
+
+        const float p_wkt = clampf(0.046f - gap * 0.036f, 0.014f, 0.135f) * (0.72f + agg * 0.30f) * swing_wkt * test_wkt_calm;
+        const float p_six = clampf(0.052f + gap * 0.050f, 0.015f, 0.19f) * agg * dew_bdy * test_tempo;
+        const float p_four = clampf(0.112f + gap * 0.062f, 0.045f, 0.26f) * agg * dew_bdy * test_tempo;
+        const float p_two = 0.10f * test_tempo;
+        const float p_one = 0.34f;
+
+        // Occasional wide/no-ball extra (keeps totals realistic)
+        const float ex = rng.next_float();
+        if (ex < 0.032f) {
+            runs += 1;
+            bwl_runs[cur_bowler] += 1;
+            if (innings_num == 2 && target > 0 && runs >= target) {
+                break;
+            }
+            // Retry legal delivery slot
+            --b;
+            continue;
+        }
+
+        ++balls;
+        bat_balls[striker] += 1;
+        bwl_balls[cur_bowler] += 1;
+
+        const float u = rng.next_float();
+        if (u < p_wkt) {
+            ++wkts;
+            bwl_wkts[cur_bowler] += 1;
+            if (next_bat < kAiTeamSize) {
+                striker = next_bat++;
+            }
+        } else {
+            int scored = 0;
+            if (u < p_wkt + p_six) scored = 6;
+            else if (u < p_wkt + p_six + p_four) scored = 4;
+            else if (u < p_wkt + p_six + p_four + p_two) scored = 2;
+            else if (u < p_wkt + p_six + p_four + p_two + p_one) scored = 1;
+
+            runs += scored;
+            bat_runs[striker] += scored;
+            bwl_runs[cur_bowler] += scored;
+
+            if (scored % 2 == 1) {
+                std::swap(striker, non_striker);
+            }
+        }
+
+        if (innings_num == 2 && target > 0 && runs >= target) {
+            break;
+        }
+
+        if (balls % 6 == 0) {
+            last_bowler = cur_bowler;
+            std::swap(striker, non_striker);
+        }
+    }
+
+    out_runs = runs;
+    out_wkts = wkts;
+    out_balls = balls;
+}
+
+} // namespace
+
+AiFixtureResult SimulateFixtureAIMatch(const AiFixtureInput& in) noexcept {
+    AiFixtureResult res{};
+    SplitMix64 rng(in.seed ^ 0x94D049BB133111EBULL);
+
+    SimulateSingleInningsAI(
+        in.bat_a, in.bwl_b, in.pace_b,
+        in.max_overs, in.pitch_type, in.weather, in.is_test,
+        1, 0,
+        res.runs_a, res.wkts_a, res.balls_a,
+        res.a_bat_runs, res.a_bat_balls,
+        res.b_bwl_wkts, res.b_bwl_runs, res.b_bwl_balls,
+        rng
+    );
+
+    const int target = res.runs_a + 1;
+    SimulateSingleInningsAI(
+        in.bat_b, in.bwl_a, in.pace_a,
+        in.max_overs, in.pitch_type, in.weather, in.is_test,
+        2, target,
+        res.runs_b, res.wkts_b, res.balls_b,
+        res.b_bat_runs, res.b_bat_balls,
+        res.a_bwl_wkts, res.a_bwl_runs, res.a_bwl_balls,
+        rng
+    );
+
+    if (res.runs_a > res.runs_b) {
+        res.winner = 0;
+    } else if (res.runs_b > res.runs_a) {
+        res.winner = 1;
+    } else {
+        res.winner = 2; // Tie
+    }
+
+    // SA20 bonus point rule: winner earns +1 BP if winning RR >= 1.25x loser RR
+    if (in.is_sa20 != 0 && res.winner != 2) {
+        const int full_balls = std::max(6, in.max_overs * 6);
+        const int eff_balls_a = (res.wkts_a >= kAiTeamSize - 1) ? full_balls : std::max(1, res.balls_a);
+        const int eff_balls_b = (res.wkts_b >= kAiTeamSize - 1) ? full_balls : std::max(1, res.balls_b);
+        const float rr_a = static_cast<float>(res.runs_a) / (static_cast<float>(eff_balls_a) / 6.0f);
+        const float rr_b = static_cast<float>(res.runs_b) / (static_cast<float>(eff_balls_b) / 6.0f);
+        if ((res.winner == 0 && rr_b > 0.0f && rr_a >= 1.25f * rr_b) ||
+            (res.winner == 1 && rr_a > 0.0f && rr_b >= 1.25f * rr_a)) {
+            res.bonus_point_winner = 1;
+        }
+    }
+
+    return res;
+}
+
 } // namespace cricket_native

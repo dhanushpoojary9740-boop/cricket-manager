@@ -11,7 +11,7 @@ Java_com_cricketmanager_nativeengine_NativePhysicsBridge_nativeEngineInfo(
     JNIEnv* env,
     jobject /* thiz */
 ) {
-    return env->NewStringUTF("C++20 NDK RK4 + Monte Carlo");
+    return env->NewStringUTF("C++20 NDK RK4 + MC + AI Sim");
 }
 
 JNIEXPORT jfloatArray JNICALL
@@ -136,6 +136,80 @@ Java_com_cricketmanager_nativeengine_NativePhysicsBridge_nativeRunMonteCarlo(
     jfloatArray out = env->NewFloatArray(7);
     if (out != nullptr) {
         env->SetFloatArrayRegion(out, 0, 7, buf);
+    }
+    return out;
+}
+
+
+JNIEXPORT jintArray JNICALL
+Java_com_cricketmanager_nativeengine_NativePhysicsBridge_nativeSimulateAiMatch(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jintArray batA,
+    jintArray bwlA,
+    jintArray paceA,
+    jintArray batB,
+    jintArray bwlB,
+    jintArray paceB,
+    jint maxOvers,
+    jint pitchType,
+    jint weather,
+    jint isSa20,
+    jint isTest,
+    jlong seed
+) {
+    using namespace cricket_native;
+    AiFixtureInput in{};
+    auto readArr = [&](jintArray arr, int dst[kAiTeamSize], int fallback) {
+        for (int i = 0; i < kAiTeamSize; ++i) dst[i] = fallback;
+        if (arr == nullptr) return;
+        const jsize len = env->GetArrayLength(arr);
+        const jsize n = (len < kAiTeamSize) ? len : kAiTeamSize;
+        if (n > 0) {
+            jint tmp[kAiTeamSize]{};
+            env->GetIntArrayRegion(arr, 0, n, tmp);
+            for (int i = 0; i < n; ++i) dst[i] = tmp[i];
+        }
+    };
+    readArr(batA, in.bat_a, 75);
+    readArr(bwlA, in.bwl_a, 65);
+    readArr(paceA, in.pace_a, 1);
+    readArr(batB, in.bat_b, 75);
+    readArr(bwlB, in.bwl_b, 65);
+    readArr(paceB, in.pace_b, 1);
+    in.max_overs = maxOvers;
+    in.pitch_type = pitchType;
+    in.weather = weather;
+    in.is_sa20 = isSa20;
+    in.is_test = isTest;
+    in.seed = static_cast<uint64_t>(seed);
+
+    const AiFixtureResult r = SimulateFixtureAIMatch(in);
+    std::array<jint, kAiPackTotal> buf{};
+    buf[0] = r.runs_a;
+    buf[1] = r.wkts_a;
+    buf[2] = r.balls_a;
+    buf[3] = r.runs_b;
+    buf[4] = r.wkts_b;
+    buf[5] = r.balls_b;
+    buf[6] = r.winner;
+    buf[7] = r.bonus_point_winner;
+
+    int off = kAiPackHeader;
+    for (int i = 0; i < kAiTeamSize; ++i) buf[off++] = r.a_bat_runs[i];
+    for (int i = 0; i < kAiTeamSize; ++i) buf[off++] = r.a_bat_balls[i];
+    for (int i = 0; i < kAiTeamSize; ++i) buf[off++] = r.a_bwl_wkts[i];
+    for (int i = 0; i < kAiTeamSize; ++i) buf[off++] = r.a_bwl_runs[i];
+    for (int i = 0; i < kAiTeamSize; ++i) buf[off++] = r.a_bwl_balls[i];
+    for (int i = 0; i < kAiTeamSize; ++i) buf[off++] = r.b_bat_runs[i];
+    for (int i = 0; i < kAiTeamSize; ++i) buf[off++] = r.b_bat_balls[i];
+    for (int i = 0; i < kAiTeamSize; ++i) buf[off++] = r.b_bwl_wkts[i];
+    for (int i = 0; i < kAiTeamSize; ++i) buf[off++] = r.b_bwl_runs[i];
+    for (int i = 0; i < kAiTeamSize; ++i) buf[off++] = r.b_bwl_balls[i];
+
+    jintArray out = env->NewIntArray(kAiPackTotal);
+    if (out != nullptr) {
+        env->SetIntArrayRegion(out, 0, kAiPackTotal, buf.data());
     }
     return out;
 }
