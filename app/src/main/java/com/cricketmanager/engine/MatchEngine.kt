@@ -2031,7 +2031,7 @@ object MatchEngine {
                 weather = weather.ordinal,
                 isSa20 = leagueId == LeagueId.SA20,
                 isTest = isTest,
-                seed = System.nanoTime() xor (i.toLong() * 0x9E3779B97F4A7C15L)
+                seed = System.nanoTime() xor (i.toLong() * 0x517CC1B727220A95L)
             )
 
             // Merge all 22 players into seasonStats (Orange/Purple Caps + ICC Player Rankings!)
