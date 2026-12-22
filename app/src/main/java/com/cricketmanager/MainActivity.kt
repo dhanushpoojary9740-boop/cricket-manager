@@ -269,7 +269,7 @@ private fun CricketProApp(
                             fontWeight = FontWeight.Black
                         )
                         Text(
-                            text = "${gameState.activeLeague.seasonLabel} • S${gameState.seasonNumber} • ₹${String.format(Locale.US, "%.1f", gameState.purseCrores)} Cr • ${gameState.wins}W/${gameState.matchesPlayed}M",
+                            text = "Coach ${gameState.coach.name.substringAfterLast(" ")} • Board ${gameState.coach.boardConfidence}% • ₹${String.format(Locale.US, "%.1f", gameState.purseCrores)}Cr • ${gameState.wins}W/${gameState.matchesPlayed}M",
                             color = StadiumPalette.TextMuted,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
@@ -301,9 +301,9 @@ private fun CricketProApp(
                 val tabs = listOf(
                     "LIVE" to "Match",
                     "CUP" to "Season",
-                    "HQ" to "Club",
+                    "XI" to "Squad",
                     "EDIT" to "Studio",
-                    "PRO" to "Career"
+                    "BOSS" to "Coach"
                 )
                 tabs.forEachIndexed { index, (badge, title) ->
                     val isSelected = selectedTab == index
