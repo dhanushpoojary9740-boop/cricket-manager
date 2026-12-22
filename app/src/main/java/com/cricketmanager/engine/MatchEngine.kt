@@ -1,6 +1,7 @@
 package com.cricketmanager.engine
 
 import com.cricketmanager.data.RealCricketDatabase
+import com.cricketmanager.nativeengine.AiFixtureOutcome
 import com.cricketmanager.nativeengine.MonteCarloForecast
 import com.cricketmanager.nativeengine.NativePhysicsBridge
 import com.cricketmanager.nativeengine.ShotTrajectory3D
@@ -1790,6 +1791,8 @@ object MatchEngine {
         val winnerId = if (userWon) match.homeTeamId else match.awayTeamId
 
         var updatedStandings = state.standings
+        var updatedAiStats = state.seasonStats
+        var newAiSummaries = state.latestAiResults
         if (match.stage == PlayoffStage.LEAGUE) {
             val userRr = if (userBallsFaced <= 0) 0.0 else userRuns / (userBallsFaced / 6.0)
             val oppRr = if (oppBallsFaced <= 0) 0.0 else oppRuns / (oppBallsFaced / 6.0)
@@ -1808,18 +1811,18 @@ object MatchEngine {
                 leagueId = state.activeLeague,
                 bonusEarnedByWinner = earnedBonus
             )
-            val otherTeams = updatedStandings.map { it.teamId }
-                .filter { it != match.homeTeamId && it != match.awayTeamId }
-                .shuffled()
-            var i = 0
-            while (i + 1 < otherTeams.size) {
-                val tA = otherTeams[i]
-                val tB = otherTeams[i + 1]
-                val rA = Random.nextInt(match.maxOvers * 7, match.maxOvers * 11)
-                val rB = Random.nextInt(match.maxOvers * 7, match.maxOvers * 11)
-                updatedStandings = applyMatchToStandings(updatedStandings, tA, tB, rA >= rB, rA, rB, match.maxOvers)
-                i += 2
-            }
+            val (aiStandings, aiStats, aiSummaries) = simulateAiRoundFixtures(
+                standings = updatedStandings,
+                currentStats = state.seasonStats,
+                excludeIds = setOf(match.homeTeamId, match.awayTeamId),
+                maxOvers = match.maxOvers,
+                leagueId = state.activeLeague,
+                isTest = match.matchFormat.isRedBall,
+                customEdits = state.customPlayerEdits
+            )
+            updatedStandings = aiStandings
+            updatedAiStats = aiStats
+            newAiSummaries = aiSummaries
         }
 
         var updatedFixtures = state.fixtures.map { fx ->
@@ -1929,9 +1932,12 @@ object MatchEngine {
             fanBase = state.fanBase + fanDelta,
             business = nextBusiness,
             records = state.records.copy(headToHead = h2hList, hallOfFame = nextHof.take(15)),
+            seasonStats = updatedAiStats,
             standings = updatedStandings,
             fixtures = updatedFixtures,
             teamRankings = updateTeamRankings(state.teamRankings, match.homeTeamId, match.awayTeamId, userWon),
+            latestAiResults = newAiSummaries,
+            latestAiRoundNumber = if (newAiSummaries !== state.latestAiResults) state.latestAiRoundNumber + 1 else state.latestAiRoundNumber,
             lastChampionBanner = championBanner
         )
     }
@@ -1945,32 +1951,167 @@ object MatchEngine {
         runsB: Int,
         overs: Int,
         leagueId: LeagueId = LeagueId.IPL,
-        bonusEarnedByWinner: Boolean = false
+        bonusEarnedByWinner: Boolean = false,
+        isTie: Boolean = false
     ): List<StandingRow> {
         val marginNrr = ((runsA - runsB).toDouble() / overs.coerceAtLeast(1)) * 0.42
         val baseWinPts = if (leagueId == LeagueId.SA20) 4 else 2
-        val bonusPt = if (leagueId == LeagueId.SA20 && bonusEarnedByWinner) 1 else 0
+        val tiePts = if (leagueId == LeagueId.SA20) 2 else 1
+        val bonusPt = if (leagueId == LeagueId.SA20 && bonusEarnedByWinner && !isTie) 1 else 0
         return current.map { row ->
             when (row.teamId) {
                 teamA -> row.copy(
                     played = row.played + 1,
-                    won = row.won + if (teamAWon) 1 else 0,
-                    lost = row.lost + if (teamAWon) 0 else 1,
-                    points = row.points + if (teamAWon) (baseWinPts + bonusPt) else 0,
-                    bonusPoints = row.bonusPoints + if (teamAWon) bonusPt else 0,
+                    won = row.won + if (!isTie && teamAWon) 1 else 0,
+                    lost = row.lost + if (!isTie && !teamAWon) 1 else 0,
+                    ties = row.ties + if (isTie) 1 else 0,
+                    points = row.points + if (isTie) tiePts else if (teamAWon) (baseWinPts + bonusPt) else 0,
+                    bonusPoints = row.bonusPoints + if (!isTie && teamAWon) bonusPt else 0,
                     netRunRate = ((row.netRunRate + marginNrr) * 100).roundToInt() / 100.0
                 )
                 teamB -> row.copy(
                     played = row.played + 1,
-                    won = row.won + if (teamAWon) 0 else 1,
-                    lost = row.lost + if (teamAWon) 1 else 0,
-                    points = row.points + if (teamAWon) 0 else (baseWinPts + bonusPt),
-                    bonusPoints = row.bonusPoints + if (!teamAWon) bonusPt else 0,
+                    won = row.won + if (!isTie && !teamAWon) 1 else 0,
+                    lost = row.lost + if (!isTie && teamAWon) 1 else 0,
+                    ties = row.ties + if (isTie) 1 else 0,
+                    points = row.points + if (isTie) tiePts else if (!teamAWon) (baseWinPts + bonusPt) else 0,
+                    bonusPoints = row.bonusPoints + if (!isTie && !teamAWon) bonusPt else 0,
                     netRunRate = ((row.netRunRate - marginNrr) * 100).roundToInt() / 100.0
                 )
                 else -> row
             }
         }.sortedWith(compareByDescending<StandingRow> { it.points }.thenByDescending { it.won }.thenByDescending { it.bonusPoints }.thenByDescending { it.netRunRate })
+    }
+
+    private fun padSquadTo11(club: TeamClub, edits: Map<String, Player>): List<Player> {
+        val edited = club.squad.map { edits[it.id] ?: it }
+        if (edited.size >= 11) return edited.take(11)
+        val out = edited.toMutableList()
+        var idx = 0
+        while (out.size < 11) {
+            val base = edited[idx % edited.size]
+            out.add(base.copy(id = "${base.id}_sub$idx", name = "${base.name} II", batting = (base.batting - 4).coerceAtLeast(30), bowling = (base.bowling - 4).coerceAtLeast(30)))
+            idx++
+        }
+        return out
+    }
+
+    private fun simulateAiRoundFixtures(
+        standings: List<StandingRow>,
+        currentStats: List<SeasonPlayerStat>,
+        excludeIds: Set<String>,
+        maxOvers: Int,
+        leagueId: LeagueId,
+        isTest: Boolean,
+        customEdits: Map<String, Player>
+    ): Triple<List<StandingRow>, List<SeasonPlayerStat>, List<String>> {
+        val others = standings.map { it.teamId }.filter { it !in excludeIds }.shuffled()
+        var st = standings
+        val statMap = currentStats.associateBy { it.playerId }.toMutableMap()
+        val summaries = mutableListOf<String>()
+
+        var i = 0
+        while (i + 1 < others.size) {
+            val clubA = RealCricketDatabase.getTeamById(others[i])
+            val clubB = RealCricketDatabase.getTeamById(others[i + 1])
+            val xiA = padSquadTo11(clubA, customEdits)
+            val xiB = padSquadTo11(clubB, customEdits)
+            val pitch = PitchType.entries.random()
+            val weather = WeatherCondition.entries.random()
+
+            val outcome: AiFixtureOutcome = NativePhysicsBridge.simulateAiFixture(
+                batA = xiA.map { it.batting }.toIntArray(),
+                bwlA = xiA.map { it.bowling }.toIntArray(),
+                paceA = xiA.map { if (it.role == PlayerRole.SPIN_BOWLER) 0 else 1 }.toIntArray(),
+                batB = xiB.map { it.batting }.toIntArray(),
+                bwlB = xiB.map { it.bowling }.toIntArray(),
+                paceB = xiB.map { if (it.role == PlayerRole.SPIN_BOWLER) 0 else 1 }.toIntArray(),
+                maxOvers = maxOvers,
+                pitchType = pitch.ordinal,
+                weather = weather.ordinal,
+                isSa20 = leagueId == LeagueId.SA20,
+                isTest = isTest,
+                seed = System.nanoTime() xor (i.toLong() * 0x9E3779B97F4A7C15L)
+            )
+
+            // Merge all 22 players into seasonStats (Orange/Purple Caps + ICC Player Rankings!)
+            fun mergeTeamStats(xi: List<Player>, code: String, br: IntArray, bb: IntArray, bw: IntArray, brc: IntArray, bbc: IntArray) {
+                for (k in 0 until 11) {
+                    val pl = xi[k]
+                    if (pl.id.contains("_sub")) continue
+                    val prev = statMap[pl.id] ?: SeasonPlayerStat(pl.id, pl.name, code)
+                    statMap[pl.id] = prev.copy(
+                        runs = prev.runs + br[k],
+                        balls = prev.balls + bb[k],
+                        wickets = prev.wickets + bw[k],
+                        runsConceded = prev.runsConceded + brc[k],
+                        ballsBowled = prev.ballsBowled + bbc[k]
+                    )
+                }
+            }
+            mergeTeamStats(xiA, clubA.shortCode, outcome.aBatRuns, outcome.aBatBalls, outcome.aBwlWkts, outcome.aBwlRuns, outcome.aBwlBalls)
+            mergeTeamStats(xiB, clubB.shortCode, outcome.bBatRuns, outcome.bBatBalls, outcome.bBwlWkts, outcome.bBwlRuns, outcome.bBwlBalls)
+
+            val isTie = outcome.winner == 2
+            val teamAWon = outcome.winner == 0
+            st = applyMatchToStandings(
+                current = st,
+                teamA = clubA.id,
+                teamB = clubB.id,
+                teamAWon = teamAWon,
+                runsA = outcome.runsA,
+                runsB = outcome.runsB,
+                overs = maxOvers,
+                leagueId = leagueId,
+                bonusEarnedByWinner = outcome.bonusPointWinner,
+                isTie = isTie
+            )
+
+            val topBatIdxA = (0 until 11).maxByOrNull { outcome.aBatRuns[it] } ?: 0
+            val topBatIdxB = (0 until 11).maxByOrNull { outcome.bBatRuns[it] } ?: 0
+            val topBatStr = if (outcome.aBatRuns[topBatIdxA] >= outcome.bBatRuns[topBatIdxB]) {
+                "${xiA[topBatIdxA].name.substringAfterLast(" ")} ${outcome.aBatRuns[topBatIdxA]}(${outcome.aBatBalls[topBatIdxA]})"
+            } else {
+                "${xiB[topBatIdxB].name.substringAfterLast(" ")} ${outcome.bBatRuns[topBatIdxB]}(${outcome.bBatBalls[topBatIdxB]})"
+            }
+            val topBwlIdxA = (0 until 11).maxByOrNull { outcome.aBwlWkts[it] * 100 - outcome.aBwlRuns[it] } ?: 0
+            val topBwlIdxB = (0 until 11).maxByOrNull { outcome.bBwlWkts[it] * 100 - outcome.bBwlRuns[it] } ?: 0
+            val topBwlStr = if (outcome.aBwlWkts[topBwlIdxA] >= outcome.bBwlWkts[topBwlIdxB]) {
+                "${xiA[topBwlIdxA].name.substringAfterLast(" ")} ${outcome.aBwlWkts[topBwlIdxA]}/${outcome.aBwlRuns[topBwlIdxA]}"
+            } else {
+                "${xiB[topBwlIdxB].name.substringAfterLast(" ")} ${outcome.bBwlWkts[topBwlIdxB]}/${outcome.bBwlRuns[topBwlIdxB]}"
+            }
+
+            val ovA = "${outcome.ballsA / 6}.${outcome.ballsA % 6}"
+            val ovB = "${outcome.ballsB / 6}.${outcome.ballsB % 6}"
+            val bpTag = if (outcome.bonusPointWinner) " [BP]" else ""
+            val line = when {
+                isTie -> "${clubA.shortCode} ${outcome.runsA}/${outcome.wktsA} tied ${clubB.shortCode} ${outcome.runsB}/${outcome.wktsB} • $topBatStr"
+                teamAWon -> "${clubA.shortCode} ${outcome.runsA}/${outcome.wktsA}($ovA) def. ${clubB.shortCode} ${outcome.runsB}/${outcome.wktsB}($ovB)$bpTag • $topBatStr, $topBwlStr"
+                else -> "${clubB.shortCode} ${outcome.runsB}/${outcome.wktsB}($ovB) def. ${clubA.shortCode} ${outcome.runsA}/${outcome.wktsA}($ovA)$bpTag • $topBatStr, $topBwlStr"
+            }
+            summaries.add(line)
+            i += 2
+        }
+        return Triple(st, statMap.values.toList(), summaries)
+    }
+
+    fun simulateAiRoundStandalone(state: GameState): GameState {
+        val (nextStandings, nextStats, summaries) = simulateAiRoundFixtures(
+            standings = state.standings,
+            currentStats = state.seasonStats,
+            excludeIds = emptySet(),
+            maxOvers = state.selectedOversPerMatch,
+            leagueId = state.activeLeague,
+            isTest = state.selectedFormat.isRedBall,
+            customEdits = state.customPlayerEdits
+        )
+        return state.copy(
+            standings = nextStandings,
+            seasonStats = nextStats,
+            latestAiResults = summaries,
+            latestAiRoundNumber = state.latestAiRoundNumber + 1
+        )
     }
 
     // ==================== LIVE AUCTION (COMPATIBLE WITH V3) ====================
