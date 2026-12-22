@@ -327,6 +327,7 @@ fun MatchCenterScreen(
         item {
             val activeCam = when {
                 tactics.pendingDrs != null || tactics.drsOverlayActive -> Camera3DMode.HAWKEYE
+                arenaMode == "BAT" -> Camera3DMode.BATTER
                 arenaMode == "BOWL" -> Camera3DMode.BOWLER
                 arenaMode == "HAWK" -> Camera3DMode.HAWKEYE
                 else -> Camera3DMode.BROADCAST
@@ -362,6 +363,8 @@ fun MatchCenterScreen(
                                 rainActive = match.rainInterrupted,
                                 lastRuns = match.lastEvent?.runsScored ?: 0,
                                 lastIsWicket = match.lastEvent?.isWicket ?: false,
+                                lastIsWide = match.lastEvent?.extraTag == "WD",
+                                shotAzimuthDeg = match.lastEvent?.shotAngleDeg ?: 270f,
                                 bounceX = del3D?.bounceX ?: 0f,
                                 bounceZ = del3D?.bounceZ ?: -2f
                             ),
@@ -396,7 +399,7 @@ fun MatchCenterScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (show3D) "GLES3 • ${if (NativePhysicsBridge.isNativeLoaded) "C++20" else "RK4"} • ${activeRefreshHz}Hz" else "2D • ${activeRefreshHz}Hz",
+                            text = if (show3D) "GLES3 v8 • ${if (NativePhysicsBridge.isNativeLoaded) "C++20" else "RK4"} • ${activeRefreshHz}Hz" else "2D • ${activeRefreshHz}Hz",
                             color = StadiumPalette.BroadcastGold,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Black,
@@ -412,7 +415,7 @@ fun MatchCenterScreen(
                                 .background(Color(0xCC060A13))
                                 .padding(2.dp)
                         ) {
-                            listOf("3D", "BOWL", "HAWK", "2D").forEach { mode ->
+                            listOf("3D", "BAT", "BOWL", "HAWK", "2D").forEach { mode ->
                                 val active = arenaMode == mode
                                 Text(
                                     text = mode,

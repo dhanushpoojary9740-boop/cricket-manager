@@ -145,6 +145,54 @@ fun TournamentScreen(
                     }
                 }
 
+                // Latest C++20 Full-Season AI Match Results Card
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(StadiumPalette.CardSurface)
+                            .border(1.dp, StadiumPalette.ElectricBlue.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "AI ROUND ${state.latestAiRoundNumber.coerceAtLeast(1)} RESULTS (REAL STATS SIM)",
+                                color = StadiumPalette.ElectricBlue,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                            Text(
+                                text = "SIM ROUND",
+                                color = Color(0xFF060A13),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Black,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(StadiumPalette.ElectricBlue)
+                                    .clickable { onUpdate(MatchEngine.simulateAiRoundStandalone(state)) }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                        if (state.latestAiResults.isEmpty()) {
+                            Text(
+                                text = "Play a match or tap SIM ROUND to run full 11-player C++20 AI fixtures (feeds Orange/Purple Caps & NRR).",
+                                color = StadiumPalette.TextMuted,
+                                fontSize = 10.sp
+                            )
+                        } else {
+                            state.latestAiResults.forEach { resLine ->
+                                Text("• $resLine", color = Color.White, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+
                 items(state.fixtures) { fx ->
                     val hTeam = RealCricketDatabase.getTeamById(fx.homeTeamId)
                     val aTeam = RealCricketDatabase.getTeamById(fx.awayTeamId)
