@@ -13,8 +13,8 @@ android {
         applicationId = "com.cricketmanager.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "8.0.0-pro"
+        versionCode = 11
+        versionName = "9.0.0-coach"
 
         externalNativeBuild {
             cmake {
