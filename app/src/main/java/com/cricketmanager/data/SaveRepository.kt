@@ -527,6 +527,7 @@ class SaveRepository(context: Context) {
                 records = sanitizeRecords(loaded.records),
                 playerAges = nnMap(loaded.playerAges),
                 retiredPlayersLog = nnList(loaded.retiredPlayersLog),
+                latestAiResults = nnList(loaded.latestAiResults),
                 activeMatch = sanitizeMatch(loadedMatch, safeFormat, safeLeague, safeTeamId)
             )
         }.getOrNull()
