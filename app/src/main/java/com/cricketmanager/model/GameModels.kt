@@ -251,6 +251,159 @@ enum class BowlingLength(val label: String, val yRatio: Float, val wicketBoost: 
     SHORT("Short", 0.36f, 1.12, 1.24)
 }
 
+
+enum class CoachPhilosophy(
+    val label: String,
+    val shortLabel: String,
+    val description: String,
+    val batMod: Double,
+    val bwlMod: Double,
+    val wktRiskMod: Double,
+    val spinBonus: Int,
+    val youthGrowthBonus: Int
+) {
+    BALANCED_PRO("Balanced Pro", "BALANCED", "Smart matchups & situational tempo", 1.0, 1.0, 1.0, 0, 0),
+    AGGRESSIVE_BAZBALL("Ultra Attack", "BAZBALL", "Positive intent & boundary pressure", 1.14, 0.96, 1.14, 0, 0),
+    DEFENSIVE_ATTRITION("Disciplined", "ATTRITION", "Protect wickets & choke scoring", 0.92, 1.08, 0.80, 1, 0),
+    SPIN_CHOKE("Spin Master", "SPIN", "Build spin traps & dry up overs", 0.98, 1.05, 0.96, 5, 0),
+    YOUTH_DEVELOPMENT("Youth Builder", "YOUTH", "Faster youngster growth & morale", 1.0, 1.0, 0.98, 0, 1)
+}
+
+enum class TeamTempo(
+    val label: String,
+    val shortLabel: String,
+    val boundaryBoost: Double,
+    val wicketRisk: Double,
+    val dotReduction: Double,
+    val pressureDelta: Int
+) {
+    DEFEND("Defend", "DEF", 0.50, 0.42, 0.78, -1),
+    BUILD("Build", "BUILD", 0.88, 0.78, 0.96, 0),
+    ATTACK("Attack", "ATK", 1.28, 1.24, 1.12, 1),
+    ALL_OUT("All-Out", "SLOG", 1.68, 1.72, 1.20, 3)
+}
+
+enum class BatterOrder(
+    val label: String,
+    val shortLabel: String,
+    val boundaryMult: Double,
+    val wicketMult: Double,
+    val singleMult: Double
+) {
+    ANCHOR("Anchor", "ANCH", 0.62, 0.58, 0.95),
+    ROTATE("Rotate Strike", "ROT", 0.82, 0.74, 1.25),
+    NORMAL("Play Natural", "NAT", 1.0, 1.0, 1.0),
+    HIT_GAPS("Find Gaps", "GAPS", 1.22, 1.12, 1.10),
+    POWER_HIT("Power-Hit", "PWR", 1.56, 1.58, 0.86)
+}
+
+enum class BowlingPlan(
+    val label: String,
+    val shortLabel: String,
+    val lineBias: BowlingLine,
+    val lengthBias: BowlingLength,
+    val wicketMult: Double,
+    val boundaryRisk: Double,
+    val wideRiskMult: Double
+) {
+    ATTACK_STUMPS("Attack Stumps", "STUMPS", BowlingLine.OFF_STUMP, BowlingLength.GOOD, 1.16, 1.02, 0.90),
+    HOLD_LINE("Hold Line", "HOLD", BowlingLine.WIDE_OFF, BowlingLength.GOOD, 0.96, 0.78, 1.05),
+    BOUNCE_TRAP("Bounce Trap", "BOUNCE", BowlingLine.MIDDLE, BowlingLength.SHORT, 1.18, 1.26, 1.15),
+    DEATH_YORKERS("Death Yorkers", "YORKER", BowlingLine.MIDDLE, BowlingLength.YORKER, 1.28, 0.76, 1.35),
+    SPIN_CHOKE("Spin Choke", "CHOKE", BowlingLine.OFF_STUMP, BowlingLength.FULL, 1.12, 0.84, 0.82)
+}
+
+enum class TeamTalkTone(val label: String, val desc: String) {
+    CALM_FOCUS("Calm Focus", "Cut pressure & steady nerves"),
+    FIERY_PASSION("Fired Up", "High risk/reward intensity"),
+    ENCOURAGE("Encourage", "Lift dressing-room morale"),
+    TACTICAL_DETAIL("Tactical Plan", "Matchup focus (+skill)"),
+    CRITICIZE("Demand More", "Push lazy/trailing squads")
+}
+
+enum class TrainingFocus(
+    val label: String,
+    val shortLabel: String,
+    val desc: String,
+    val batGain: Int,
+    val bwlGain: Int,
+    val fldGain: Int,
+    val staminaDelta: Int,
+    val moraleDelta: Int
+) {
+    BALANCED_NETS("Balanced Nets", "NETS", "All-round skills + light load", 1, 1, 1, -3, 2),
+    BATTING_POWER("Batting Power", "BAT", "+2 BAT drills across squad", 2, 0, 0, -6, 1),
+    DEATH_BOWLING("Death Bowling", "BWL", "+2 BWL yorker/seam school", 0, 2, 0, -7, 0),
+    SPIN_ACADEMY("Spin Academy", "SPIN", "+2 BWL for spinners/ARs", 0, 2, 1, -5, 1),
+    FITNESS_FIELDING("Fitness & Field", "FIT", "+2 FLD & higher stamina cap", 0, 0, 2, -2, 3),
+    RECOVERY_REST("Recovery & Rest", "REST", "Full stamina & morale boost", 0, 0, 0, 18, 8)
+}
+
+enum class KeyMomentAlert(val label: String) {
+    NONE(""),
+    WICKET("WICKET FALLEN"),
+    FIFTY("HALF-CENTURY"),
+    HUNDRED("CENTURY"),
+    HAT_TRICK_BALL("HAT-TRICK BALL"),
+    DRS_APPEAL("DRS APPEAL"),
+    CLUTCH_FINAL_OVER("FINAL OVER"),
+    POWERPLAY_END("POWERPLAY END"),
+    COLLAPSE("BATTING COLLAPSE"),
+    PARTNERSHIP_FIFTY("50 PARTNERSHIP")
+}
+
+data class PressOption(
+    val label: String,
+    val toneTag: String,
+    val moraleDelta: Int,
+    val boardDelta: Int,
+    val fansDelta: Int,
+    val mediaDelta: Int
+)
+
+data class PressQuestion(
+    val headline: String,
+    val prompt: String,
+    val options: List<PressOption>
+)
+
+data class JobOffer(
+    val id: String,
+    val teamId: String,
+    val leagueId: LeagueId,
+    val teamName: String,
+    val shortCode: String,
+    val objective: String,
+    val budgetCr: Double,
+    val requiredReputation: Int
+)
+
+data class CoachProfile(
+    val name: String = "Head Coach",
+    val age: Int = 34,
+    val nationality: String = "IND",
+    val philosophy: CoachPhilosophy = CoachPhilosophy.BALANCED_PRO,
+    val reputation: Int = 58,           // 0..100
+    val boardConfidence: Int = 72,      // 0..100
+    val seasonObjective: String = "Reach Playoffs (Top 4)",
+    val tacticalIQ: Int = 74,
+    val manManagement: Int = 72,
+    val youthDev: Int = 68,
+    val auctionSavvy: Int = 70,
+    val mediaHandling: Int = 66,
+    val careerMatches: Int = 0,
+    val careerWins: Int = 0,
+    val careerLosses: Int = 0,
+    val careerDraws: Int = 0,
+    val careerTrophies: Int = 0,
+    val teamsManaged: Int = 1,
+    val trainingCampsUsedThisSeason: Int = 0
+) {
+    val coachRating: Int
+        get() = (tacticalIQ + manManagement + youthDev + auctionSavvy + mediaHandling) / 5
+}
+
+
 enum class ShotAggression(
     val label: String,
     val subLabel: String,
@@ -757,6 +910,29 @@ data class MatchState(
     val lastApexMeters: Float = 0f,
     val lastDeviationDeg: Float = 0f,
     val lastBounceSpeedKmh: Float = 0f,
+    val coachModeEnabled: Boolean = true,
+    val teamTempo: TeamTempo = TeamTempo.BUILD,
+    val strikerOrder: BatterOrder = BatterOrder.NORMAL,
+    val nonStrikerOrder: BatterOrder = BatterOrder.ROTATE,
+    val bowlingPlan: BowlingPlan = BowlingPlan.ATTACK_STUMPS,
+    val strikerBallsSettled: Int = 0,
+    val nonStrikerBallsSettled: Int = 0,
+    val pressureIndex: Int = 28,
+    val playerMorale: Map<String, Int> = emptyMap(),
+    val captainId: String = "",
+    val wicketKeeperId: String = "",
+    val timeoutsLeftUser: Int = 1,
+    val timeoutsLeftOpp: Int = 1,
+    val lastKeyMoment: KeyMomentAlert = KeyMomentAlert.NONE,
+    val keyMomentBanner: String = "",
+    val recentWicketsIn12Balls: Int = 0,
+    val hatTrickBallPending: Boolean = false,
+    val teamTalkGivenPreMatch: Boolean = false,
+    val teamTalkGivenBreak: Boolean = false,
+    val teamTalkResult: String = "",
+    val pendingPressQuestion: PressQuestion? = null,
+    val promotedNextBatterId: String = "",
+    val oppCoachLastMove: String = "",
     val log: List<BallEvent> = emptyList()
 ) {
     val maxOversPerBowler: Int
@@ -866,5 +1042,14 @@ data class GameState(
     val retiredPlayersLog: List<String> = emptyList(),
     val latestAiResults: List<String> = emptyList(),
     val latestAiRoundNumber: Int = 0,
+    val coach: CoachProfile = CoachProfile(),
+    val trainingFocus: TrainingFocus = TrainingFocus.BALANCED_NETS,
+    val squadMorale: Map<String, Int> = emptyMap(),
+    val selectedXiIds: List<String> = emptyList(),
+    val battingOrderIds: List<String> = emptyList(),
+    val designatedCaptainId: String = "",
+    val designatedKeeperId: String = "",
+    val jobOffers: List<JobOffer> = emptyList(),
+    val coachTimelineLog: List<String> = emptyList(),
     val activeMatch: MatchState = MatchState()
 )
