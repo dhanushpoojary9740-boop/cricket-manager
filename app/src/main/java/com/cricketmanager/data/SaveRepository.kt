@@ -7,7 +7,16 @@ import com.cricketmanager.model.BatterMatchStats
 import com.cricketmanager.model.BowlerMatchStats
 import com.cricketmanager.model.BowlingLength
 import com.cricketmanager.model.BowlingLine
+import com.cricketmanager.model.BatterOrder
+import com.cricketmanager.model.BowlingPlan
+import com.cricketmanager.model.CoachPhilosophy
+import com.cricketmanager.model.CoachProfile
 import com.cricketmanager.model.ControlMode
+import com.cricketmanager.model.KeyMomentAlert
+import com.cricketmanager.model.PressOption
+import com.cricketmanager.model.PressQuestion
+import com.cricketmanager.model.TeamTempo
+import com.cricketmanager.model.TrainingFocus
 import com.cricketmanager.model.DrsPendingReview
 import com.cricketmanager.model.ExtrasBreakdown
 import com.cricketmanager.model.FallOfWicket
@@ -48,7 +57,8 @@ class SaveRepository(context: Context) {
     private val prefs = context.getSharedPreferences("cricket_manager_save", Context.MODE_PRIVATE)
     private val db = CareerDatabase(context.applicationContext)
     private val gson = Gson()
-    private val slotActive = "active"
+    private val slotActive = "active_coach_v9"
+    private val slotLegacyActive = "active"
     private val slotBackup = "backup"
     private val keyState = "game_state_pro_v6_r2"
     private val keyLegacyV6 = "game_state_pro_v6"
@@ -59,7 +69,9 @@ class SaveRepository(context: Context) {
     fun load(): GameState {
         return runCatching {
             val sqlRaw = db.readSnapshot(slotActive)
+            val legacySql = if (sqlRaw == null) db.readSnapshot(slotLegacyActive) else null
             val raw = sqlRaw
+                ?: legacySql
                 ?: prefs.getString(keyState, null)
                 ?: prefs.getString(keyLegacyV6, null)
                 ?: prefs.getString(keyLegacyV5, null)
@@ -473,6 +485,28 @@ class SaveRepository(context: Context) {
             tossResultText = nnStr(m.tossResultText),
             selectedPlayingXiIds = nnList(m.selectedPlayingXiIds),
             inningsArchives = nnList(m.inningsArchives).mapNotNull { sanitizeArchive(it) },
+            teamTempo = nn(m.teamTempo, TeamTempo.BUILD),
+            strikerOrder = nn(m.strikerOrder, BatterOrder.NORMAL),
+            nonStrikerOrder = nn(m.nonStrikerOrder, BatterOrder.ROTATE),
+            bowlingPlan = nn(m.bowlingPlan, BowlingPlan.ATTACK_STUMPS),
+            pressureIndex = if (m.pressureIndex <= 0) 28 else m.pressureIndex.coerceIn(10, 100),
+            playerMorale = nnMap(m.playerMorale),
+            captainId = nnStr(m.captainId),
+            wicketKeeperId = nnStr(m.wicketKeeperId),
+            lastKeyMoment = nn(m.lastKeyMoment, KeyMomentAlert.NONE),
+            keyMomentBanner = nnStr(m.keyMomentBanner),
+            teamTalkResult = nnStr(m.teamTalkResult),
+            pendingPressQuestion = m.pendingPressQuestion?.let { q ->
+                q.copy(
+                    headline = nnStr(q.headline, "PRESS CONFERENCE"),
+                    prompt = nnStr(q.prompt),
+                    options = nnList(q.options).map { o ->
+                        o.copy(label = nnStr(o.label), toneTag = nnStr(o.toneTag))
+                    }
+                )
+            },
+            promotedNextBatterId = nnStr(m.promotedNextBatterId),
+            oppCoachLastMove = nnStr(m.oppCoachLastMove),
             log = nnList(m.log).mapNotNull { sanitizeBallEvent(it) }
         )
     }
@@ -528,6 +562,37 @@ class SaveRepository(context: Context) {
                 playerAges = nnMap(loaded.playerAges),
                 retiredPlayersLog = nnList(loaded.retiredPlayersLog),
                 latestAiResults = nnList(loaded.latestAiResults),
+                coach = (loaded.coach ?: CoachProfile()).let { c ->
+                    c.copy(
+                        name = nnStr(c.name, "Head Coach"),
+                        nationality = nnStr(c.nationality, "IND"),
+                        philosophy = nn(c.philosophy, CoachPhilosophy.BALANCED_PRO),
+                        reputation = if (c.reputation <= 0) 58 else c.reputation.coerceIn(10, 100),
+                        boardConfidence = if (c.boardConfidence <= 0) 72 else c.boardConfidence.coerceIn(5, 100),
+                        seasonObjective = nnStr(c.seasonObjective, "Reach Playoffs (Top 4)"),
+                        tacticalIQ = if (c.tacticalIQ <= 0) 74 else c.tacticalIQ,
+                        manManagement = if (c.manManagement <= 0) 72 else c.manManagement,
+                        youthDev = if (c.youthDev <= 0) 68 else c.youthDev,
+                        auctionSavvy = if (c.auctionSavvy <= 0) 70 else c.auctionSavvy,
+                        mediaHandling = if (c.mediaHandling <= 0) 66 else c.mediaHandling,
+                        teamsManaged = if (c.teamsManaged <= 0) 1 else c.teamsManaged
+                    )
+                },
+                trainingFocus = nn(loaded.trainingFocus, TrainingFocus.BALANCED_NETS),
+                squadMorale = nnMap(loaded.squadMorale),
+                selectedXiIds = nnList(loaded.selectedXiIds),
+                battingOrderIds = nnList(loaded.battingOrderIds),
+                designatedCaptainId = nnStr(loaded.designatedCaptainId),
+                designatedKeeperId = nnStr(loaded.designatedKeeperId),
+                jobOffers = nnList(loaded.jobOffers).map { jo ->
+                    jo.copy(
+                        id = nnStr(jo.id), teamId = nnStr(jo.teamId),
+                        leagueId = nn(jo.leagueId, LeagueId.IPL),
+                        teamName = nnStr(jo.teamName), shortCode = nnStr(jo.shortCode),
+                        objective = nnStr(jo.objective)
+                    )
+                },
+                coachTimelineLog = nnList(loaded.coachTimelineLog),
                 activeMatch = sanitizeMatch(loadedMatch, safeFormat, safeLeague, safeTeamId)
             )
         }.getOrNull()
