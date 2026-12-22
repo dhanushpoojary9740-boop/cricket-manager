@@ -864,5 +864,7 @@ data class GameState(
     val records: RecordsBookState = RecordsBookState(),
     val playerAges: Map<String, Int> = emptyMap(),
     val retiredPlayersLog: List<String> = emptyList(),
+    val latestAiResults: List<String> = emptyList(),
+    val latestAiRoundNumber: Int = 0,
     val activeMatch: MatchState = MatchState()
 )
